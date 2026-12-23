@@ -6,6 +6,7 @@ const messages = require('../../utils/constants/messages');
 
 module.exports = async (client, interaction) => {
     if (!client.isReady()) {
+        if (interaction.isAutocomplete()) return interaction.respond([]).catch(() => {});
         const embed = new EmbedBuilder()
             .setColor("#FF0000")
             .setTitle("Bot Henüz Hazır Değil")
@@ -23,6 +24,20 @@ module.exports = async (client, interaction) => {
             content: "🚫 | Bu bot yalnızca bulunduğu sunucularda kullanılabilir.",
             ephemeral: true
         });
+    }
+
+    if (interaction.isAutocomplete()) {
+        if (!client.isReady()) return interaction.respond([]).catch(() => {});
+        const command = client.slashCommands.get(interaction.commandName);
+        if (command && typeof command.autocomplete === "function") {
+            try {
+                await command.autocomplete(client, interaction);
+            } catch (err) {
+                console.error(`[AUTOCOMPLETE] ${interaction.commandName}:`, err.message);
+                await interaction.respond([]).catch(() => {});
+            }
+        }
+        return;
     }
 
     if (!interaction.isCommand()) return;
