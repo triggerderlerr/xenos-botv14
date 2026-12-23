@@ -1,4 +1,4 @@
-var request = require('request');
+const axios = require('axios');
 
 module.exports = {
     name: "resim",
@@ -23,6 +23,12 @@ module.exports = {
 
     const command = interaction.options.getSubcommand();
 
+    const errorEmbed = {
+      color: 0xEB1C5A,
+      title: '**»** Bir Hata Oluştu!',
+      description: `**•** Hatanın sebebini bilmiyorum.`
+    };
+
     if (command == "kedi") {
 
       const cevaplar = [
@@ -35,20 +41,10 @@ module.exports = {
 
       let cevap = cevaplar[Math.floor(Math.random() * cevaplar.length)];
 
-      //interaction.deferReply();
-
-      request(`https://api.thecatapi.com/v1/images/search`, async function (error, response, body) {
-
-        if (error || !body || !JSON.parse(body)[0]?.url)
-          return interaction.reply({
-            embeds: [
-              {
-                color: 0xEB1C5A,
-                title: '**»** Bir Hata Oluştu!',
-                description: `**•** Hatanın sebebini bilmiyorum.`
-              }
-            ]
-          });
+      try {
+        const res = await axios.get(`https://api.thecatapi.com/v1/images/search`, { timeout: 10000 });
+        const imgUrl = res.data && res.data[0] && res.data[0].url;
+        if (!imgUrl) return interaction.reply({ embeds: [errorEmbed] });
 
         return await interaction.reply({
           embeds: [
@@ -59,13 +55,14 @@ module.exports = {
               },
               title: `**»** ${cevap}`,
               image: {
-                url: JSON.parse(body)[0].url,
+                url: imgUrl,
               }
             }
           ]
         });
-
-      });
+      } catch (err) {
+        return interaction.reply({ embeds: [errorEmbed] });
+      }
 
     } else if (command == "köpek") {
 
@@ -79,20 +76,10 @@ module.exports = {
 
       let cevap = cevaplar[Math.floor(Math.random() * cevaplar.length)];
 
-      //interaction.deferReply();
-
-      request(`https://dog.ceo/api/breeds/image/random`, async function (error, response, body) {
-
-        if (error || !body || !JSON.parse(body)?.message)
-          return interaction.reply({
-            embeds: [
-              {
-                color: 0xEB1C5A,
-                title: '**»** Bir Hata Oluştu!',
-                description: `**•** Hatanın sebebini bilmiyorum.`
-              }
-            ]
-          });
+      try {
+        const res = await axios.get(`https://dog.ceo/api/breeds/image/random`, { timeout: 10000 });
+        const imgUrl = res.data && res.data.message;
+        if (!imgUrl) return interaction.reply({ embeds: [errorEmbed] });
 
         return await interaction.reply({
           embeds: [
@@ -103,13 +90,14 @@ module.exports = {
               },
               title: `**»** ${cevap}`,
               image: {
-                url: JSON.parse(body).message,
+                url: imgUrl,
               }
             }
           ]
         });
-
-      });
+      } catch (err) {
+        return interaction.reply({ embeds: [errorEmbed] });
+      }
 
     }
 
