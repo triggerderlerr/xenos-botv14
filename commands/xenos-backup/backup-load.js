@@ -163,11 +163,12 @@ module.exports = {
         await guild.setDefaultMessageNotifications(backupData.server.defaultMessageNotifications).catch((err) => console.warn("[backup-load] setDefaultMessageNotifications:", err.message));
       }
 
-      // Rolleri kopyalayarak en düşükten en yükseğe doğru oluştur (orijinal diziyi bozmaz)
+      // Discord her yeni rolü pozisyon 1'e ekleyip öncekileri yukarı ittiği için
+      // en yüksek rolden en düşük role doğru oluştur (böylece Owner en üstte kalır)
       const createdRolesByName = {};
       const createdRolesById = {};
       const roleList = Array.isArray(backupData.roles)
-        ? [...backupData.roles].filter((r) => r && r.name && r.name !== "@everyone").sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+        ? [...backupData.roles].filter((r) => r && r.name && r.name !== "@everyone").sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
         : [];
 
       for (const roleData of roleList) {
