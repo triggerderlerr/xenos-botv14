@@ -103,24 +103,38 @@ module.exports = {
       }
 
       // Ön kontrol 2: Botun rolü kaldıracağı/düzenleyeceği tüm rollerin en üstünde olmalı
+      // (Sadece sunucu sahibinde bulunan rol genelde 1. sırada olduğu için muaf tutulur)
       const currentRoles = await guild.roles.fetch();
+      const ownerMember = await guild.members.fetch(guild.ownerId).catch(() => null);
+      const isOwnerOnlyRole = (role) => {
+        if (!ownerMember || !ownerMember.roles.cache.has(role.id)) return false;
+        return ![...role.members.keys()].some((id) => id !== guild.ownerId);
+      };
+
       const blockingRoles = [...currentRoles.values()]
-        .filter((role) => role && role.id !== guild.id && role.id !== botRole.id && !role.managed && role.position >= botRole.position)
+        .filter((role) =>
+          role &&
+          role.id !== guild.id &&
+          role.id !== botRole.id &&
+          !role.managed &&
+          role.position >= botRole.position &&
+          !isOwnerOnlyRole(role)
+        )
         .sort((a, b) => b.position - a.position);
 
       if (blockingRoles.length > 0) {
         const preview = blockingRoles.slice(0, 15).map((r) => `• \`${r.name}\``).join("\n");
         const more = blockingRoles.length > 15 ? `\n...ve **${blockingRoles.length - 15}** rol daha` : "";
         return interaction.editReply(
-          `❌ **İşlem başlatılmadı!** Botun rolü (\`${botRole.name}\`), düzenleyeceği/kaldıracağı şu rollerin **en üstünde değil**:\n${preview}${more}\n\nLütfen Sunucu Ayarları → Roller bölümünden botun rolünü bu rollerin **en üstüne** taşıyıp tekrar deneyin.`
+          `❌ **İşlem başlatılmadı!** Botun rolü (\`${botRole.name}\`), düzenleyeceği/kaldıracağı şu rollerin **en üstünde değil**:\n${preview}${more}\n\nLütfen Sunucu Ayarları → Roller bölümünden botun rolünü bu rollerin **en üstüne** taşıyıp tekrar deneyin.\n*(Sadece sunucu sahibinde bulunan rol bu kontrolden muaftır.)*`
         ).catch(() => {});
       }
 
       await interaction.editReply(`⏳ Yedek (\`${backupId}\`) yükleniyor... İşlem bitince DM üzerinden bilgi verilecek.`).catch(() => {});
 
-      // Mevcut rolleri temizle (@everyone, yönetilen ve botun kendi rolü hariç)
+      // Mevcut rolleri temizle (@everyone, yönetilen, botun kendi rolü ve üstündeki roller hariç)
       for (const role of currentRoles.values()) {
-        if (role.id === guild.id || role.id === botRole.id || role.managed || role.position >= botRole.position) {
+        if (role.id === guild.id || role.id === botRole.id || role.managed || role.position >= botRole.position || isOwnerOnlyRole(role)) {
           continue;
         }
         await role.delete().catch((err) => console.warn(`[backup-load] Rol silinemedi (${role.name}):`, err.message));
