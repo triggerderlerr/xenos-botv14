@@ -243,8 +243,53 @@ module.exports = {
             options.nsfw = Boolean(chData.nsfw);
           }
 
-          await guild.channels.create(options);
+          const createdChannel = await guild.channels.create(options);
           summary.channelsCreated++;
+
+          // Kayıtlı mesajlar varsa (duyuru, bilgi, notlar vb.) geçici webhook ile geri yükle
+          if (Array.isArray(chData.messages) && chData.messages.length > 0 && TEXT_TYPES.has(chData.type)) {
+            let webhook = null;
+            try {
+              webhook = await createdChannel.createWebhook({ name: "Xenos Backup Restore" }).catch(() => null);
+              for (const m of chData.messages) {
+                if (!m) continue;
+                const attachmentText = Array.isArray(m.attachments) && m.attachments.length ? m.attachments.join("\n") : "";
+                const baseContent = typeof m.content === "string" ? m.content : "";
+                const combined = [baseContent, attachmentText].filter(Boolean).join("\n").slice(0, 2000);
+                const embeds = Array.isArray(m.embeds) ? m.embeds.slice(0, 10) : [];
+                if (!combined && embeds.length === 0) continue;
+
+                let sent = null;
+                if (webhook) {
+                  sent = await webhook.send({
+                    username: (m.authorName || "Kullanıcı").slice(0, 80),
+                    avatarURL: m.authorAvatar || undefined,
+                    content: combined || undefined,
+                    embeds,
+                    allowedMentions: { parse: [] },
+                  }).catch(() => null);
+                }
+                if (!sent && createdChannel.send) {
+                  const fallbackContent = combined ? `**${m.authorName || "Kullanıcı"}:** ${combined}`.slice(0, 2000) : undefined;
+                  sent = await createdChannel.send({
+                    content: fallbackContent,
+                    embeds,
+                    allowedMentions: { parse: [] },
+                  }).catch(() => null);
+                }
+                if (sent) {
+                  summary.messagesRestored = (summary.messagesRestored || 0) + 1;
+                  if (m.pinned && sent.id && createdChannel.messages?.pin) {
+                    await createdChannel.messages.pin(sent.id).catch(() => {});
+                  }
+                }
+              }
+            } finally {
+              if (webhook) {
+                await webhook.delete().catch(() => {});
+              }
+            }
+          }
         } catch (err) {
           summary.channelsFailed++;
           console.warn(`[backup-load] Kanal oluşturulamadı (${chData.name}):`, err.message);
@@ -254,7 +299,8 @@ module.exports = {
       const msg =
         `✅ Yedek başarıyla yüklendi! Yedek ID: \`${backupId}\`\n` +
         `• Roller: **${summary.rolesCreated}** oluşturuldu` + (summary.rolesFailed ? ` (${summary.rolesFailed} atlandı)` : "") + `\n` +
-        `• Kanallar: **${summary.channelsCreated}** oluşturuldu` + (summary.channelsFailed ? ` (${summary.channelsFailed} atlandı)` : "");
+        `• Kanallar: **${summary.channelsCreated}** oluşturuldu` + (summary.channelsFailed ? ` (${summary.channelsFailed} atlandı)` : "") +
+        (summary.messagesRestored ? `\n• Mesajlar: **${summary.messagesRestored}** mesaj geri yüklendi` : "");
 
       const owner = await guild.fetchOwner();
       await owner.send(msg).catch(() => {

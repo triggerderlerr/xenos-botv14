@@ -1,7 +1,9 @@
-const { PermissionsBitField, EmbedBuilder, OverwriteType } = require("discord.js");
+const { PermissionsBitField, EmbedBuilder, OverwriteType, ChannelType } = require("discord.js");
 const fs = require("fs").promises;
 const path = require("path");
 const { getUserBackupsDir } = require("../../utils/helpers/backup");
+
+const MESSAGE_CHANNEL_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
 
 module.exports = {
   name: "backup-create",
@@ -13,6 +15,14 @@ module.exports = {
       description: "Yedeğe verilecek isim",
       type: 3,
       required: false,
+    },
+    {
+      name: "mesaj_sayisi",
+      description: "Her metin/duyuru kanalından yedeklenecek son mesaj sayısı (0-100, varsayılan 0)",
+      type: 4, // INTEGER
+      required: false,
+      min_value: 0,
+      max_value: 100,
     },
   ],
 
@@ -32,6 +42,7 @@ module.exports = {
     try {
       const guild = interaction.guild;
       const backupName = (interaction.options.getString("isim") || `Yedek-${Date.now()}`).slice(0, 80);
+      const messageLimit = Math.min(100, Math.max(0, interaction.options.getInteger("mesaj_sayisi") || 0));
 
       const makeEmbed = (color, title, roleState, channelState, extraFields = []) =>
         new EmbedBuilder()
@@ -54,6 +65,7 @@ module.exports = {
         name: backupName,
         createdAt: Date.now(),
         server: {
+          id: guild.id,
           name: guild.name,
           icon: guild.iconURL({ extension: "png", size: 1024 }),
           verificationLevel: guild.verificationLevel,
@@ -91,6 +103,9 @@ module.exports = {
         .filter((ch) => ch && (typeof ch.isThread !== "function" || !ch.isThread()))
         .sort((a, b) => (a.rawPosition ?? a.position ?? 0) - (b.rawPosition ?? b.position ?? 0));
 
+      const botMember = messageLimit > 0 ? await guild.members.fetch(client.user.id).catch(() => null) : null;
+      let totalMessages = 0;
+
       for (const channel of channels) {
         const overwrites = [];
         if (channel.permissionOverwrites?.cache) {
@@ -108,6 +123,36 @@ module.exports = {
           }
         }
 
+        const savedMessages = [];
+        if (messageLimit > 0 && MESSAGE_CHANNEL_TYPES.has(channel.type) && channel.messages?.fetch) {
+          const perms = botMember ? channel.permissionsFor(botMember) : null;
+          const canRead = !perms || perms.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.ReadMessageHistory]);
+          if (canRead) {
+            try {
+              const fetched = await channel.messages.fetch({ limit: messageLimit });
+              const ordered = [...fetched.values()].reverse();
+              for (const msg of ordered) {
+                const content = typeof msg.content === "string" ? msg.content.slice(0, 2000) : "";
+                const embeds = Array.isArray(msg.embeds) ? msg.embeds.slice(0, 10).map((e) => (typeof e.toJSON === "function" ? e.toJSON() : e)) : [];
+                const attachments = msg.attachments?.size ? [...msg.attachments.values()].map((a) => a.url).filter(Boolean) : [];
+                if (!content && embeds.length === 0 && attachments.length === 0) continue;
+
+                savedMessages.push({
+                  authorName: (msg.member?.displayName || msg.author?.username || "Kullanıcı").slice(0, 80),
+                  authorAvatar: msg.author?.displayAvatarURL?.({ extension: "png", size: 256 }) || null,
+                  content,
+                  embeds,
+                  attachments,
+                  pinned: Boolean(msg.pinned),
+                });
+              }
+              totalMessages += savedMessages.length;
+            } catch (err) {
+              console.warn(`[backup-create] Mesajlar alınamadı (${channel.name}):`, err.message);
+            }
+          }
+        }
+
         backupData.channels.push({
           id: channel.id,
           name: channel.name,
@@ -120,6 +165,7 @@ module.exports = {
           userLimit: Number.isInteger(channel.userLimit) ? channel.userLimit : null,
           bitrate: Number.isInteger(channel.bitrate) ? channel.bitrate : null,
           permissionOverwrites: overwrites,
+          messages: savedMessages,
         });
       }
 
@@ -128,12 +174,17 @@ module.exports = {
       const backupPath = path.join(backupsDir, `${backupId}.json`);
       await fs.writeFile(backupPath, JSON.stringify(backupData, null, 2), "utf8");
 
+      const extra = [{ name: "Yedek ID", value: `\`${backupId}\``, inline: false }];
+      if (messageLimit > 0) {
+        extra.push({ name: "Mesajlar", value: `✅ ${totalMessages} mesaj`, inline: true });
+      }
+
       const completeEmbed = makeEmbed(
         "#00ff00",
         "✅ Yedekleme İşlemi Tamamlandı",
         `✅ Tamamlandı (${backupData.roles.length})`,
         `✅ Tamamlandı (${backupData.channels.length})`,
-        [{ name: "Yedek ID", value: `\`${backupId}\``, inline: false }]
+        extra
       );
 
       return progressMessage.edit({ embeds: [completeEmbed] }).catch(() => {});
