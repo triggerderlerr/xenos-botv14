@@ -29,31 +29,6 @@ module.exports = {
     const rawUnreg = extractRoleId(db.fetch(`otorol_${guild.id}`));
     const rawStaff = extractRoleId(db.fetch(`kayityetkili_${guild.id}`));
 
-    if (!rawUnreg) {
-      return interaction.reply({ content: "❌ Kayıtsız rol (`otorol`) ayarlanmamış!", ephemeral: true });
-    }
-    if (!rawStaff) {
-      return interaction.reply({ content: "❌ Kayıt yetkili rol (`kayityetkili`) ayarlanmamış!", ephemeral: true });
-    }
-
-    // Silme işlemine başlamadan önce rollerin bu sunucuda gerçekten var olduğunu doğrula
-    const roles = await guild.roles.fetch();
-    const unregRole = roles.get(rawUnreg);
-    const staffRole = roles.get(rawStaff);
-
-    if (!unregRole) {
-      return interaction.reply({
-        content: `❌ Kayıtlı kayıtsız rolü (\`${rawUnreg}\`) bu sunucuda bulunamadı (silinmiş olabilir). Lütfen yeniden ayarlayıp tekrar deneyin.`,
-        ephemeral: true,
-      });
-    }
-    if (!staffRole) {
-      return interaction.reply({
-        content: `❌ Kayıtlı yetkili rolü (\`${rawStaff}\`) bu sunucuda bulunamadı (silinmiş olabilir). Lütfen yeniden ayarlayıp tekrar deneyin.`,
-        ephemeral: true,
-      });
-    }
-
     const confirm = new ButtonBuilder()
       .setCustomId("confirm")
       .setLabel("Onayla")
@@ -66,7 +41,7 @@ module.exports = {
 
     const row = new ActionRowBuilder().addComponents(cancel, confirm);
     const response = await interaction.reply({
-      content: "Sunucuyu yeniden kurmak istediğine emin misin?",
+      content: "Sunucuyu yeniden kurmak istediğine emin misin?\n*(Eksik veya silinmiş `Kayıtsız` / `Kayıt Yetkilisi` rolleri varsa otomatik oluşturulup ayarlanacak.)*",
       components: [row],
       fetchReply: true,
     });
@@ -85,9 +60,49 @@ module.exports = {
       return confirmation.update({ content: "İptal Edildi.", components: [] }).catch(() => {});
     }
 
-    await confirmation.update({ content: "⏳ Kanallar temizlenip yeniden oluşturuluyor...", components: [] }).catch(() => {});
+    await confirmation.update({ content: "⏳ Roller kontrol ediliyor ve kanallar yeniden oluşturuluyor...", components: [] }).catch(() => {});
 
     try {
+      // Eksik veya silinmiş rolleri ada göre bul, yoksa otomatik oluştur ve DB'ye kaydet
+      const roles = await guild.roles.fetch();
+      const roleNotes = [];
+
+      const ensureRole = async (dbKey, existingId, defaultName, aliases, color) => {
+        if (existingId && roles.has(existingId)) {
+          return roles.get(existingId);
+        }
+        const lowerAliases = new Set([defaultName, ...aliases].map((n) => n.toLowerCase()));
+        const byName = [...roles.values()].find((r) => r && r.id !== guild.id && !r.managed && lowerAliases.has(r.name.toLowerCase()));
+        if (byName) {
+          db.set(dbKey, byName.id);
+          roleNotes.push(`• \`${byName.name}\` bulundu ve bağlandı`);
+          return byName;
+        }
+        const created = await guild.roles.create({
+          name: defaultName,
+          color,
+          reason: "Xenos /create-server otomatik rol kurulumu",
+        });
+        db.set(dbKey, created.id);
+        roleNotes.push(`• \`${created.name}\` otomatik oluşturuldu`);
+        return created;
+      };
+
+      const unregRole = await ensureRole(
+        `otorol_${guild.id}`,
+        rawUnreg,
+        "Kayıtsız",
+        ["Kayitsiz", "Unregistered", "Unregistered Member", "Yeni Üye", "New Member", "Kayıt Bekleyen"],
+        "#95A5A6"
+      );
+      const staffRole = await ensureRole(
+        `kayityetkili_${guild.id}`,
+        rawStaff,
+        "Kayıt Yetkilisi",
+        ["Kayit Yetkili", "Register Staff", "Kayıt Ekibi", "Kayit Ekibi", "Yetkili Register"],
+        "#2ECC71"
+      );
+
       // Mevcut kanalları temizle
       const existingChannels = await guild.channels.fetch();
       for (const ch of existingChannels.values()) {
@@ -243,7 +258,8 @@ module.exports = {
 
       const owner = await guild.fetchOwner().catch(() => null);
       if (owner) {
-        await owner.send(`✅ **${guild.name}** sunucusu başarıyla yeniden kuruldu!`).catch(() => {});
+        const extra = roleNotes.length ? `\n${roleNotes.join("\n")}` : "";
+        await owner.send(`✅ **${guild.name}** sunucusu başarıyla yeniden kuruldu!${extra}`).catch(() => {});
       }
     } catch (err) {
       console.error("[create-server]", err);
