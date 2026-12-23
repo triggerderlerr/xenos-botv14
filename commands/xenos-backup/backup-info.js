@@ -43,6 +43,9 @@ module.exports = {
     }
 
     const createdTs = Number.isFinite(backupData.createdAt) ? `<t:${Math.floor(backupData.createdAt / 1000)}:f>` : "Bilinmiyor";
+    const totalMessages = Array.isArray(backupData.channels)
+      ? backupData.channels.reduce((sum, ch) => sum + (Array.isArray(ch?.messages) ? ch.messages.length : 0), 0)
+      : 0;
 
     const embed = new EmbedBuilder()
       .setColor("#00FF00")
@@ -53,7 +56,8 @@ module.exports = {
         { name: "Oluşturulma", value: createdTs, inline: true },
         { name: "Doğrulama Seviyesi", value: backupData.server.verificationLevel != null ? String(backupData.server.verificationLevel) : "Bilinmiyor", inline: true },
         { name: "Rol Sayısı", value: String(Array.isArray(backupData.roles) ? backupData.roles.length : 0), inline: true },
-        { name: "Kanal Sayısı", value: String(Array.isArray(backupData.channels) ? backupData.channels.length : 0), inline: true }
+        { name: "Kanal Sayısı", value: String(Array.isArray(backupData.channels) ? backupData.channels.length : 0), inline: true },
+        { name: "Mesaj Sayısı", value: String(totalMessages), inline: true }
       )
       .setFooter({ text: "Yedek bilgileri başarıyla yüklendi." });
 
