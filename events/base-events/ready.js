@@ -1,13 +1,13 @@
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const { REST } = require("@discordjs/rest");
 const { Routes } = require("discord-api-types/v10");
-const { ActivityType } = require('discord.js');
-const messages = require('../../utils/constants/messages');
+
+const HASH_FILE = path.resolve(__dirname, "../../.commands-hash");
 
 module.exports = async (client) => {
-    const rest = new REST({ version: "10" }).setToken(process.env.TOKEN);
-
     try {
-        // Global komut yükleme (Collection yerine temiz dizi gönder)
         const apiCommands = Array.from(client.slashCommands.values()).map((cmd) => ({
             name: cmd.name,
             description: cmd.description || "",
@@ -15,10 +15,30 @@ module.exports = async (client) => {
             options: Array.isArray(cmd.options) ? cmd.options : []
         }));
 
-        await rest.put(Routes.applicationCommands(client.user.id), {
-            body: apiCommands,
-        });
-        console.log(`[✅] ${apiCommands.length} komut global olarak başarıyla yüklendi`);
+        const payload = JSON.stringify(apiCommands);
+        const currentHash = crypto.createHash("sha256").update(payload).digest("hex");
+
+        let savedHash = null;
+        try {
+            savedHash = fs.readFileSync(HASH_FILE, "utf8").trim();
+        } catch {
+            // Hash dosyası henüz yok; ilk senkronizasyon yapılacak
+        }
+
+        if (savedHash === currentHash) {
+            console.log(`[✅] ${apiCommands.length} komut güncel (API isteği atlandı)`);
+        } else {
+            const rest = new REST({ version: "10" }).setToken(process.env.TOKEN);
+            await rest.put(Routes.applicationCommands(client.user.id), {
+                body: apiCommands,
+            });
+            try {
+                fs.writeFileSync(HASH_FILE, currentHash, "utf8");
+            } catch (err) {
+                console.warn(`[⚠️] Komut hash dosyası yazılamadı: ${err.message}`);
+            }
+            console.log(`[✅] ${apiCommands.length} komut global olarak başarıyla yüklendi`);
+        }
     } catch (error) {
         console.error(`[❌] Komutlar yüklenirken hata: ${error.message}`);
     }
