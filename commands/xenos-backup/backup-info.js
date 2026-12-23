@@ -1,6 +1,6 @@
 const { PermissionsBitField, EmbedBuilder } = require("discord.js");
 const fs = require("fs").promises;
-const { getSafeBackupPath } = require("../../utils/helpers/backup");
+const { getSafeBackupPath, handleBackupAutocomplete } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-info",
@@ -9,11 +9,14 @@ module.exports = {
   options: [
     {
       name: "backup_id",
-      description: "Yedek ID'si",
+      description: "Bilgisi gösterilecek yedeği seçin",
       type: 3,
       required: true,
+      autocomplete: true,
     },
   ],
+
+  autocomplete: async (client, interaction) => handleBackupAutocomplete(interaction),
 
   run: async (client, interaction) => {
     if (!interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)) {

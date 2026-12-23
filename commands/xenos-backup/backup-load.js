@@ -1,6 +1,6 @@
 const { ChannelType, OverwriteType, PermissionsBitField } = require("discord.js");
 const fs = require("fs").promises;
-const { getSafeBackupPath } = require("../../utils/helpers/backup");
+const { getSafeBackupPath, handleBackupAutocomplete } = require("../../utils/helpers/backup");
 
 const VOICE_TYPES = new Set([ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
 const TEXT_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum]);
@@ -46,11 +46,14 @@ module.exports = {
   options: [
     {
       name: "backup_id",
-      description: "Yüklenecek yedek ID'si",
+      description: "Yüklenecek yedeği seçin",
       type: 3,
       required: true,
+      autocomplete: true,
     },
   ],
+
+  autocomplete: async (client, interaction) => handleBackupAutocomplete(interaction),
 
   run: async (client, interaction) => {
     if (interaction.user.id !== interaction.guild.ownerId) {
