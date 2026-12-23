@@ -3,6 +3,7 @@ const Discord = require("discord.js");
 const { createCanvas, loadImage } = require('canvas');
 const GIFEncoder = require('gifencoder');
 const path = require('path');
+const axios = require('axios');
 
 const coord1 = [-25, -33, -42, -14];
 const coord2 = [-25, -13, -34, -10];
@@ -129,13 +130,9 @@ module.exports = {
         commandtoURL = `https://nekobot.xyz/api/imagegen?type=magik&image=${user.displayAvatarURL({ extension: "png", forceStatic: true, size: 256 })}`;
       }
 
-      // Dinamik import ile fetch kullanıyoruz
-      const { default: fetch } = await import('node-fetch'); 
+      const { data: requestJSON } = await axios.get(commandtoURL, { timeout: 10000 });
 
-      const request = await fetch(commandtoURL);
-      const requestJSON = await request.json();
-
-      if (!request || !requestJSON?.message) {
+      if (!requestJSON?.message) {
         return interaction.editReply({
           embeds: [
             {
