@@ -1,6 +1,7 @@
-const { PermissionsBitField, EmbedBuilder } = require("discord.js");
+const { PermissionsBitField, EmbedBuilder, OverwriteType } = require("discord.js");
 const fs = require("fs").promises;
 const path = require("path");
+const { getUserBackupsDir } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-create",
@@ -10,13 +11,12 @@ module.exports = {
     {
       name: "isim",
       description: "Yedeğe verilecek isim",
-      type: 3, // STRING
-      required: false
-    }
+      type: 3,
+      required: false,
+    },
   ],
 
   run: async (client, interaction) => {
-    // Yetki kontrolü
     if (!interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
       return interaction.reply({
         content: "❌ Bu komutu kullanmak için Yönetici yetkisine sahip olmalısın!",
@@ -24,31 +24,38 @@ module.exports = {
       });
     }
 
+    const backupsDir = getUserBackupsDir(interaction.user.id);
+    if (!backupsDir) {
+      return interaction.reply({ content: "❌ Geçersiz kullanıcı ID.", ephemeral: true });
+    }
+
     try {
       const guild = interaction.guild;
-      const userId = interaction.user.id;
-      const backupName = interaction.options.getString("isim") || `Yedek-${Date.now()}`;
+      const backupName = (interaction.options.getString("isim") || `Yedek-${Date.now()}`).slice(0, 80);
 
-      // İlk mesajı gönder
-      const initialEmbed = new EmbedBuilder()
-        .setColor("#0099ff")
-        .setTitle("🔄 Yedekleme İşlemi Başlatılıyor")
-        .setDescription(`Yedek İsmi: \`${backupName}\`\nSunucu verileri yedekleniyor...`)
-        .addFields(
-          { name: "Sunucu Bilgileri", value: "⏳ Bekliyor...", inline: true },
-          { name: "Roller", value: "⏳ Bekliyor...", inline: true },
-          { name: "Kanallar", value: "⏳ Bekliyor...", inline: true }
-        );
+      const makeEmbed = (color, title, roleState, channelState, extraFields = []) =>
+        new EmbedBuilder()
+          .setColor(color)
+          .setTitle(title)
+          .setDescription(`Yedek İsmi: \`${backupName}\``)
+          .addFields(
+            ...extraFields,
+            { name: "Sunucu Bilgileri", value: "✅ Tamamlandı", inline: true },
+            { name: "Roller", value: roleState, inline: true },
+            { name: "Kanallar", value: channelState, inline: true }
+          );
 
-      const progressMessage = await interaction.reply({ embeds: [initialEmbed], fetchReply: true });
+      const progressMessage = await interaction.reply({
+        embeds: [makeEmbed("#0099ff", "🔄 Yedekleme İşlemi Başlatılıyor", "⏳ Bekliyor...", "⏳ Bekliyor...")],
+        fetchReply: true,
+      });
 
-      // Yedek verilerinin hazırlanması
       const backupData = {
         name: backupName,
         createdAt: Date.now(),
         server: {
           name: guild.name,
-          icon: guild.iconURL(),
+          icon: guild.iconURL({ extension: "png", size: 1024 }),
           verificationLevel: guild.verificationLevel,
           defaultMessageNotifications: guild.defaultMessageNotifications,
         },
@@ -56,178 +63,87 @@ module.exports = {
         channels: [],
       };
 
-      // Sunucu bilgileri güncellendi
-      const serverEmbed = new EmbedBuilder()
-        .setColor("#0099ff")
-        .setTitle("🔄 Yedekleme İşlemi Devam Ediyor")
-        .setDescription(`Yedek İsmi: \`${backupName}\`\nSunucu verileri yedekleniyor...`)
-        .addFields(
-          { name: "Sunucu Bilgileri", value: "✅ Tamamlandı", inline: true },
-          { name: "Roller", value: "⏳ Bekliyor...", inline: true },
-          { name: "Kanallar", value: "⏳ Bekliyor...", inline: true }
-        );
-      await progressMessage.edit({ embeds: [serverEmbed] });
+      // Güncel roller (Collection.values() kullanılmalı; aksi halde [id, role] tuple döner!)
+      const fetchedRoles = await guild.roles.fetch();
+      const roles = [...fetchedRoles.values()]
+        .filter((role) => role && role.id !== guild.id && !role.managed)
+        .sort((a, b) => a.position - b.position);
 
-      // Roller yedekleniyor (@everyone hariç)
-      const roles = guild.roles.cache.filter((role) => role.name !== "@everyone");
-      const totalRoles = roles.size;
-      let processedRoles = 0;
-
-      for (const role of roles.sort((a, b) => a.position - b.position)) {
-        try {
-          backupData.roles.push({
-            name: role.name,
-            color: role.color,
-            hoisted: role.hoist,
-            mentionable: role.mentionable,
-            permissions: role.permissions?.bitfield?.toString() || "0",
-          });
-        } catch (error) {
-          console.error(`Rol yedeklenirken hata: ${role.name}`, error);
-          backupData.roles.push({
-            name: role.name,
-            color: role.color,
-            hoisted: role.hoist,
-            mentionable: role.mentionable,
-            permissions: "0",
-          });
-        }
-        processedRoles++;
-
-        // Her 5 rolde bir progress güncelle
-        if (processedRoles % 5 === 0 || processedRoles === totalRoles) {
-          try {
-            const progressEmbed = new EmbedBuilder()
-              .setColor("#0099ff")
-              .setTitle("🔄 Yedekleme İşlemi Devam Ediyor")
-              .setDescription(`Yedek İsmi: \`${backupName}\`\nSunucu verileri yedekleniyor...`)
-              .addFields(
-                { name: "Sunucu Bilgileri", value: "✅ Tamamlandı", inline: true },
-                { name: "Roller", value: `🔄 İşleniyor (${processedRoles}/${totalRoles})`, inline: true },
-                { name: "Kanallar", value: "⏳ Bekliyor...", inline: true }
-              );
-            await progressMessage.edit({ embeds: [progressEmbed] });
-          } catch (error) {
-            console.error("Progress mesajı güncellenirken hata:", error);
-          }
-        }
+      for (const role of roles) {
+        backupData.roles.push({
+          id: role.id,
+          name: role.name,
+          color: role.color,
+          hoisted: Boolean(role.hoist),
+          mentionable: Boolean(role.mentionable),
+          position: role.position,
+          permissions: role.permissions?.bitfield?.toString() || "0",
+        });
       }
 
-      // Roller tamamlandı
-      try {
-        const rolesCompleteEmbed = new EmbedBuilder()
-          .setColor("#0099ff")
-          .setTitle("🔄 Yedekleme İşlemi Devam Ediyor")
-          .setDescription(`Yedek İsmi: \`${backupName}\`\nSunucu verileri yedekleniyor...`)
-          .addFields(
-            { name: "Sunucu Bilgileri", value: "✅ Tamamlandı", inline: true },
-            { name: "Roller", value: "✅ Tamamlandı", inline: true },
-            { name: "Kanallar", value: "⏳ Bekliyor...", inline: true }
-          );
-        await progressMessage.edit({ embeds: [rolesCompleteEmbed] });
-      } catch (error) {
-        console.error("Roller tamamlandı mesajı güncellenirken hata:", error);
-      }
+      await progressMessage
+        .edit({ embeds: [makeEmbed("#0099ff", "🔄 Yedekleme Devam Ediyor", `✅ Tamamlandı (${backupData.roles.length})`, "⏳ Bekliyor...")] })
+        .catch(() => {});
 
-      // Kanallar yedekleniyor
-      const channels = guild.channels.cache;
-      const totalChannels = channels.size;
-      let processedChannels = 0;
+      // Güncel kanallar (thread'ler hariç; Collection.values() kullanılmalı!)
+      const fetchedChannels = await guild.channels.fetch();
+      const channels = [...fetchedChannels.values()]
+        .filter((ch) => ch && (typeof ch.isThread !== "function" || !ch.isThread()))
+        .sort((a, b) => (a.rawPosition ?? a.position ?? 0) - (b.rawPosition ?? b.position ?? 0));
 
       for (const channel of channels) {
-        try {
-          const permissionOverwrites = channel.permissionOverwrites.cache.map((overwrite) => ({
-            roleName: guild.roles.cache.get(overwrite.id)?.name || overwrite.id,
-            allow: overwrite.allow?.bitfield?.toString() || "0",
-            deny: overwrite.deny?.bitfield?.toString() || "0",
-          }));
-
-          backupData.channels.push({
-            id: channel.id,
-            name: channel.name,
-            type: channel.type,
-            position: channel.position,
-            parentId: channel.parentId,
-            nsfw: channel.nsfw || false,
-            userLimit: channel.userLimit || null,
-            bitrate: channel.bitrate || null,
-            permissionOverwrites,
-          });
-        } catch (error) {
-          console.error(`Kanal yedeklenirken hata: ${channel.name}`, error);
-          backupData.channels.push({
-            id: channel.id,
-            name: channel.name,
-            type: channel.type,
-            position: channel.position,
-            parentId: channel.parentId,
-            nsfw: channel.nsfw || false,
-            userLimit: channel.userLimit || null,
-            bitrate: channel.bitrate || null,
-            permissionOverwrites: [],
-          });
-        }
-        processedChannels++;
-
-        // Her 5 kanalda bir progress güncelle
-        if (processedChannels % 5 === 0 || processedChannels === totalChannels) {
-          try {
-            const progressEmbed = new EmbedBuilder()
-              .setColor("#0099ff")
-              .setTitle("🔄 Yedekleme İşlemi Devam Ediyor")
-              .setDescription(`Yedek İsmi: \`${backupName}\`\nSunucu verileri yedekleniyor...`)
-              .addFields(
-                { name: "Sunucu Bilgileri", value: "✅ Tamamlandı", inline: true },
-                { name: "Roller", value: "✅ Tamamlandı", inline: true },
-                { name: "Kanallar", value: `🔄 İşleniyor (${processedChannels}/${totalChannels})`, inline: true }
-              );
-            await progressMessage.edit({ embeds: [progressEmbed] });
-          } catch (error) {
-            console.error("Progress mesajı güncellenirken hata:", error);
+        const overwrites = [];
+        if (channel.permissionOverwrites?.cache) {
+          for (const ow of channel.permissionOverwrites.cache.values()) {
+            const isEveryone = ow.id === guild.id;
+            const roleObj = !isEveryone && ow.type === OverwriteType.Role ? fetchedRoles.get(ow.id) : null;
+            overwrites.push({
+              id: ow.id,
+              type: ow.type,
+              isEveryone,
+              roleName: roleObj ? roleObj.name : null,
+              allow: ow.allow?.bitfield?.toString() || "0",
+              deny: ow.deny?.bitfield?.toString() || "0",
+            });
           }
         }
+
+        backupData.channels.push({
+          id: channel.id,
+          name: channel.name,
+          type: channel.type,
+          position: channel.rawPosition ?? channel.position ?? 0,
+          parentId: channel.parentId || null,
+          topic: channel.topic || null,
+          nsfw: Boolean(channel.nsfw),
+          rateLimitPerUser: Number.isInteger(channel.rateLimitPerUser) ? channel.rateLimitPerUser : 0,
+          userLimit: Number.isInteger(channel.userLimit) ? channel.userLimit : null,
+          bitrate: Number.isInteger(channel.bitrate) ? channel.bitrate : null,
+          permissionOverwrites: overwrites,
+        });
       }
 
-      // Yedeklerin kaydedileceği klasör oluşturuluyor
-      const backupsDir = path.join(__dirname, "backups", userId);
       await fs.mkdir(backupsDir, { recursive: true });
-
-      // Yedek dosyası oluşturuluyor
-      const backupId = Date.now();
+      const backupId = `${Date.now()}`;
       const backupPath = path.join(backupsDir, `${backupId}.json`);
-      await fs.writeFile(backupPath, JSON.stringify(backupData, null, 2));
+      await fs.writeFile(backupPath, JSON.stringify(backupData, null, 2), "utf8");
 
-      // Tamamlandı mesajı
-      const completeEmbed = new EmbedBuilder()
-        .setColor("#00ff00")
-        .setTitle("✅ Yedekleme İşlemi Tamamlandı")
-        .setDescription(`Sunucunun yedeği başarıyla oluşturuldu!`)
-        .addFields(
-          { name: "Yedek İsmi", value: `\`${backupName}\``, inline: true },
-          { name: "Yedek ID", value: `\`${backupId}\``, inline: true },
-          { name: "Sunucu Bilgileri", value: "✅ Tamamlandı", inline: true },
-          { name: "Roller", value: "✅ Tamamlandı", inline: true },
-          { name: "Kanallar", value: "✅ Tamamlandı", inline: true }
-        );
+      const completeEmbed = makeEmbed(
+        "#00ff00",
+        "✅ Yedekleme İşlemi Tamamlandı",
+        `✅ Tamamlandı (${backupData.roles.length})`,
+        `✅ Tamamlandı (${backupData.channels.length})`,
+        [{ name: "Yedek ID", value: `\`${backupId}\``, inline: false }]
+      );
 
-      return progressMessage.edit({ embeds: [completeEmbed] });
+      return progressMessage.edit({ embeds: [completeEmbed] }).catch(() => {});
     } catch (error) {
-      console.error("Yedek oluşturulurken hata meydana geldi:", error);
-      try {
-        if (interaction.replied || interaction.deferred) {
-          await interaction.followUp({
-            content: "❌ Yedek oluşturulurken bir hata meydana geldi!",
-            ephemeral: true,
-          });
-        } else {
-          await interaction.reply({
-            content: "❌ Yedek oluşturulurken bir hata meydana geldi!",
-            ephemeral: true,
-          });
-        }
-      } catch (e) {
-        console.error("Hata mesajı gönderilirken hata:", e);
+      console.error("[backup-create]", error);
+      const payload = { content: "❌ Yedek oluşturulurken bir hata meydana geldi!", ephemeral: true };
+      if (interaction.replied || interaction.deferred) {
+        return interaction.followUp(payload).catch(() => {});
       }
+      return interaction.reply(payload).catch(() => {});
     }
   },
 };

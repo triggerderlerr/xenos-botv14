@@ -1,6 +1,6 @@
 const { PermissionsBitField } = require("discord.js");
-const fs = require("fs");
-const path = require("path");
+const fs = require("fs").promises;
+const { getSafeBackupPath } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-delete",
@@ -10,7 +10,7 @@ module.exports = {
     {
       name: "backup_id",
       description: "Silinecek yedek ID'si",
-      type: 3, // STRING
+      type: 3,
       required: true,
     },
   ],
@@ -20,15 +20,21 @@ module.exports = {
       return interaction.reply({ content: "❌ Bu komutu kullanmak için Yönetici yetkisine sahip olmalısın!", ephemeral: true });
     }
 
-    const backupId = interaction.options.getString("backup_id");
-    const backupsDir = path.join(__dirname, "backups", interaction.user.id); // Kullanıcı bazlı yedekleme
-    const backupPath = path.join(backupsDir, `${backupId}.json`);
-
-    if (!fs.existsSync(backupPath)) {
-      return interaction.reply("❌ Belirtilen ID'ye ait bir yedek bulunamadı!");
+    const backupId = (interaction.options.getString("backup_id") || "").trim();
+    const backupPath = getSafeBackupPath(interaction.user.id, backupId);
+    if (!backupPath) {
+      return interaction.reply({ content: "❌ Geçersiz yedek ID'si.", ephemeral: true });
     }
 
-    fs.unlinkSync(backupPath);
-    interaction.reply(`✅ Yedek başarıyla silindi! Yedek ID: \`${backupId}\``);
+    try {
+      await fs.unlink(backupPath);
+      return interaction.reply(`✅ Yedek başarıyla silindi! Yedek ID: \`${backupId}\``);
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        return interaction.reply({ content: "❌ Belirtilen ID'ye ait bir yedek bulunamadı!", ephemeral: true });
+      }
+      console.error("[backup-delete]", err);
+      return interaction.reply({ content: "❌ Yedek silinirken bir hata oluştu.", ephemeral: true });
+    }
   },
 };
