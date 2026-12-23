@@ -44,41 +44,44 @@ client.commands = (global.commands = []);
 client.slashCommands = new Collection();
 client.cooldown = new Collection();
 
-// Komutları Yükle
-(async () => {
-  await loadSlashCommands();
-})();
-
-async function loadSlashCommands() {
-  console.log("Slash komutları yükleniyor.");
+// Komutları Yükle (senkron; login öncesi tüm komutlar hazır olur)
+function loadSlashCommands() {
+  const startedAt = Date.now();
+  let loaded = 0;
 
   const commandDirs = readdirSync("./commands/");
   for (const dir of commandDirs) {
-    const commands = readdirSync(`./commands/${dir}`).filter(file => file.endsWith(".js"));
+    const dirPath = path.join("./commands", dir);
+    if (!fs.statSync(dirPath).isDirectory()) continue;
+    const commands = readdirSync(dirPath).filter(file => file.endsWith(".js"));
     for (const file of commands) {
-      const filePath = path.resolve(`./commands/${dir}/${file}`);
-      delete require.cache[require.resolve(filePath)];
-
+      const filePath = path.resolve(dirPath, file);
       try {
         const command = require(filePath);
         if (!command.name || !command.description) {
-          console.log(`Eksik isim veya açıklama: ${file}`, "error");
+          console.log(`[⚠️] Eksik isim veya açıklama: ${file}`);
           continue;
         }
         command.category = dir;
         client.commandManager.registerCommand(command);
         client.slashCommands.set(command.name, command);
-        console.log(`[${dir.toUpperCase()}] ${command.name} komutu yüklendi.`);
+        loaded++;
       } catch (error) {
-        console.error(`Hata oluştu: ${file}`, error);
+        console.error(`[❌] Komut hatası (${file}):`, error);
       }
     }
   }
+  console.log(`[COMMANDS] ${loaded} komut yüklendi (${Date.now() - startedAt}ms)`);
 }
 
-// Event yükleme sistemi güncellendi
+loadSlashCommands();
+
+// Event yükleme sistemi
 const loadEvents = () => {
-  // Core eventler
+  const startedAt = Date.now();
+  let coreCount = 0;
+  let logCount = 0;
+
   const corePath = "./events/base-events";
   if (fs.existsSync(corePath)) {
     readdirSync(corePath)
@@ -87,11 +90,10 @@ const loadEvents = () => {
         const event = require(`${corePath}/${f}`);
         const name = f.split(".")[0];
         client.on(name, (...args) => event(client, ...args));
-        console.log(`[CORE] ${name} eventi yüklendi.`);
+        coreCount++;
       });
   }
 
-  // Log eventleri
   const logsPath = "./events/log-events";
   if (fs.existsSync(logsPath)) {
     readdirSync(logsPath)
@@ -100,25 +102,22 @@ const loadEvents = () => {
         const event = require(`${logsPath}/${f}`);
         const name = f.split(".")[0];
         client.on(name, (...args) => event(client, ...args));
-        console.log(`[LOGS] ${name} log eventi yüklendi.`);
+        logCount++;
       });
   }
 
-  // Protection eventleri
   const protectionPath = "./events/protection-events";
   if (fs.existsSync(protectionPath)) {
-    // protectionEvents.js'yi doğrudan çalıştır
     require('./events/protection-events/protectionEvents')(client);
-    console.log(`[PROTECTION] Koruma eventleri yüklendi.`);
   }
 
   // Kayıt paneli etkileşimleri (buton / rol-ekseni seçici / modal)
   require('./utils/registerPanelHandler')(client);
-  console.log(`[PANEL] Kayıt paneli etkileşimleri yüklendi.`);
 
   // Müzik buton etkileşimleri
   require('./utils/music/musicButtonHandler')(client);
-  console.log(`[MUSIC] Müzik buton etkileşimleri yüklendi.`);
+
+  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik yüklendi (${Date.now() - startedAt}ms)`);
 };
 
 loadEvents();
@@ -529,29 +528,33 @@ function saveBackup(data) {
 }
 
 client.on("ready", async () => {
-  await new Promise(resolve => setTimeout(resolve, 3000));
-
   const backups = loadBackup();
+  const tasks = [];
 
   for (const guildID in backups) {
+    const guild = client.guilds.cache.get(guildID);
+    if (!guild) continue;
     for (const channelID in backups[guildID]) {
-      try {
-        const channel = await client.channels.fetch(channelID);
-        if (channel && channel.type === ChannelType.GuildVoice) {
-          const guild = client.guilds.cache.get(guildID);
-          if (!guild) continue;
-
-          const voiceChannel = guild.channels.cache.get(channelID);
-          if (voiceChannel && voiceChannel.members.size === 0) {
-            await voiceChannel.delete();
+      tasks.push(
+        (async () => {
+          const channel = guild.channels.cache.get(channelID) || await client.channels.fetch(channelID).catch((error) => {
+            if (error?.code !== 10003) {
+              console.error(`Kanal ${channelID} kontrol edilirken hata oluştu:`, error);
+            }
+            return null;
+          });
+          if (channel && channel.type === ChannelType.GuildVoice && channel.members.size === 0) {
+            await channel.delete().catch((err) => {
+              if (err?.code !== 10003) console.error(`Kanal ${channelID} silinirken hata:`, err);
+            });
           }
-        }
-      } catch (error) {
-        if (error.code !== 10003) {
-          console.error(`Kanal ${channelID} kontrol edilirken hata oluştu:`, error);
-        }
-      }
+        })()
+      );
     }
+  }
+
+  if (tasks.length > 0) {
+    await Promise.allSettled(tasks);
   }
 });
 

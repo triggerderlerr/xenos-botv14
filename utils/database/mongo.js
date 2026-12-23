@@ -1,5 +1,4 @@
 const mongoose = require('mongoose');
-require('dotenv').config();
 
 const connectMongo = async () => {
     try {
@@ -10,4 +9,4 @@ const connectMongo = async () => {
     }
 };
 
-module.exports = connectMongo; 
+module.exports = connectMongo;
