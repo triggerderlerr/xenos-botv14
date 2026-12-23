@@ -1,4 +1,4 @@
-const { ChannelType, OverwriteType } = require("discord.js");
+const { ChannelType, OverwriteType, PermissionsBitField } = require("discord.js");
 const fs = require("fs").promises;
 const { getSafeBackupPath } = require("../../utils/helpers/backup");
 
@@ -87,13 +87,38 @@ module.exports = {
     const summary = { rolesCreated: 0, rolesFailed: 0, channelsCreated: 0, channelsFailed: 0 };
 
     try {
-      await interaction.editReply(`⏳ Yedek (\`${backupId}\`) yükleniyor... İşlem bitince DM üzerinden bilgi verilecek.`).catch(() => {});
-
       const botMember = await guild.members.fetch(client.user.id);
       const botRole = botMember.roles.highest;
 
-      // Mevcut rolleri temizle (@everyone, yönetilen ve botun üstündeki roller hariç)
+      // Ön kontrol 1: Botun gerekli yetkilere sahip olduğundan emin ol
+      const requiredPerms = [
+        PermissionsBitField.Flags.ManageRoles,
+        PermissionsBitField.Flags.ManageChannels,
+        PermissionsBitField.Flags.ManageGuild,
+      ];
+      if (!botMember.permissions.has(PermissionsBitField.Flags.Administrator) && !botMember.permissions.has(requiredPerms)) {
+        return interaction.editReply(
+          "❌ Yedek yüklemeye başlamadan önce botun **Rolleri Yönet**, **Kanalları Yönet** ve **Sunucuyu Yönet** yetkilerine (veya **Yönetici**) sahip olması gerekir."
+        ).catch(() => {});
+      }
+
+      // Ön kontrol 2: Botun rolü kaldıracağı/düzenleyeceği tüm rollerin en üstünde olmalı
       const currentRoles = await guild.roles.fetch();
+      const blockingRoles = [...currentRoles.values()]
+        .filter((role) => role && role.id !== guild.id && role.id !== botRole.id && !role.managed && role.position >= botRole.position)
+        .sort((a, b) => b.position - a.position);
+
+      if (blockingRoles.length > 0) {
+        const preview = blockingRoles.slice(0, 15).map((r) => `• \`${r.name}\``).join("\n");
+        const more = blockingRoles.length > 15 ? `\n...ve **${blockingRoles.length - 15}** rol daha` : "";
+        return interaction.editReply(
+          `❌ **İşlem başlatılmadı!** Botun rolü (\`${botRole.name}\`), düzenleyeceği/kaldıracağı şu rollerin **en üstünde değil**:\n${preview}${more}\n\nLütfen Sunucu Ayarları → Roller bölümünden botun rolünü bu rollerin **en üstüne** taşıyıp tekrar deneyin.`
+        ).catch(() => {});
+      }
+
+      await interaction.editReply(`⏳ Yedek (\`${backupId}\`) yükleniyor... İşlem bitince DM üzerinden bilgi verilecek.`).catch(() => {});
+
+      // Mevcut rolleri temizle (@everyone, yönetilen ve botun kendi rolü hariç)
       for (const role of currentRoles.values()) {
         if (role.id === guild.id || role.id === botRole.id || role.managed || role.position >= botRole.position) {
           continue;
