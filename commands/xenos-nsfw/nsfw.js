@@ -1,5 +1,5 @@
 const Discord = require('discord.js');
-const superagent = require('superagent');
+const axios = require('axios');
 
 module.exports = {
   name: "nsfw",
@@ -33,13 +33,14 @@ module.exports = {
     // NSFW kanal kontrolü
     if (interaction.channel.nsfw) {
       try {
-        const response = await superagent
-          .get('https://nekobot.xyz/api/image')
-          .query({ type: işlem });
+        const response = await axios.get('https://nekobot.xyz/api/image', {
+          params: { type: işlem },
+          timeout: 10000,
+        });
         
         const pgif = new Discord.EmbedBuilder()
           .setTitle('Enjoy :smiling_imp:')
-          .setImage(response.body.message)
+          .setImage(response.data?.message)
           .setColor("Random");
         
         interaction.reply({ embeds: [pgif] });
