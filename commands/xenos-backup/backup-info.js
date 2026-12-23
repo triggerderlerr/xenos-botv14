@@ -1,6 +1,6 @@
 const { PermissionsBitField, EmbedBuilder } = require("discord.js");
-const fs = require("fs");
-const path = require("path");
+const fs = require("fs").promises;
+const { getSafeBackupPath } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-info",
@@ -10,7 +10,7 @@ module.exports = {
     {
       name: "backup_id",
       description: "Yedek ID'si",
-      type: 3, // STRING
+      type: 3,
       required: true,
     },
   ],
@@ -20,42 +20,43 @@ module.exports = {
       return interaction.reply({ content: "❌ Bu komutu kullanmak için Yönetici yetkisine sahip olmalısın!", ephemeral: true });
     }
 
-    const backupId = interaction.options.getString("backup_id");
-    const backupsDir = path.join(__dirname, "backups", interaction.user.id); // Kullanıcı bazlı yedekleme
-    const backupPath = path.join(backupsDir, `${backupId}.json`);
-
-    // Yedek dosyasının mevcut olup olmadığını kontrol et
-    if (!fs.existsSync(backupPath)) {
-      return interaction.reply("❌ Belirtilen ID'ye ait bir yedek bulunamadı!");
+    const backupId = (interaction.options.getString("backup_id") || "").trim();
+    const backupPath = getSafeBackupPath(interaction.user.id, backupId);
+    if (!backupPath) {
+      return interaction.reply({ content: "❌ Geçersiz yedek ID'si.", ephemeral: true });
     }
 
     let backupData;
     try {
-      backupData = JSON.parse(fs.readFileSync(backupPath, "utf-8"));
+      const raw = await fs.readFile(backupPath, "utf-8");
+      backupData = JSON.parse(raw);
     } catch (err) {
-      console.error("Yedek dosyası okunamadı:", err);
-      return interaction.reply("❌ Yedek dosyası okunurken bir hata oluştu.");
+      if (err && err.code === "ENOENT") {
+        return interaction.reply({ content: "❌ Belirtilen ID'ye ait bir yedek bulunamadı!", ephemeral: true });
+      }
+      console.error("[backup-info]", err);
+      return interaction.reply({ content: "❌ Yedek dosyası okunurken bir hata oluştu.", ephemeral: true });
     }
 
-    // Yedek verilerini kontrol et
     if (!backupData || !backupData.server) {
-      return interaction.reply("❌ Yedek dosyasındaki sunucu bilgileri eksik.");
+      return interaction.reply({ content: "❌ Yedek dosyasındaki sunucu bilgileri eksik.", ephemeral: true });
     }
 
-    // Embed mesajı oluştur
+    const createdTs = Number.isFinite(backupData.createdAt) ? `<t:${Math.floor(backupData.createdAt / 1000)}:f>` : "Bilinmiyor";
+
     const embed = new EmbedBuilder()
       .setColor("#00FF00")
       .setTitle(`Yedek Bilgisi: ${backupId}`)
       .addFields(
+        { name: "Yedek İsmi", value: backupData.name || "İsimsiz", inline: true },
         { name: "Sunucu Adı", value: backupData.server.name || "Bulunamadı", inline: true },
-        { name: "Sunucu Bölgesi", value: backupData.server.region || "Bulunamadı", inline: true },
-        { name: "Doğrulama Seviyesi", value: backupData.server.verificationLevel?.toString() || "Bulunamadı", inline: true },
-        { name: "Mesaj Bildirim Seviyesi", value: backupData.server.defaultMessageNotifications?.toString() || "Bulunamadı", inline: true },
-        { name: "Rol Sayısı", value: backupData.roles?.length.toString() || "0", inline: true },
-        { name: "Kanal Sayısı", value: backupData.channels?.length.toString() || "0", inline: true }
+        { name: "Oluşturulma", value: createdTs, inline: true },
+        { name: "Doğrulama Seviyesi", value: backupData.server.verificationLevel != null ? String(backupData.server.verificationLevel) : "Bilinmiyor", inline: true },
+        { name: "Rol Sayısı", value: String(Array.isArray(backupData.roles) ? backupData.roles.length : 0), inline: true },
+        { name: "Kanal Sayısı", value: String(Array.isArray(backupData.channels) ? backupData.channels.length : 0), inline: true }
       )
       .setFooter({ text: "Yedek bilgileri başarıyla yüklendi." });
 
-    interaction.reply({ embeds: [embed] });
+    return interaction.reply({ embeds: [embed] });
   },
 };

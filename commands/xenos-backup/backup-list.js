@@ -1,6 +1,7 @@
 const { PermissionsBitField, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
-const fs = require("fs");
+const fs = require("fs").promises;
 const path = require("path");
+const { getUserBackupsDir } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-list",
@@ -12,54 +13,58 @@ module.exports = {
       return interaction.reply({ content: "❌ Bu komutu kullanabilmek için Yönetici yetkisine sahip olmalısın!", ephemeral: true });
     }
 
-    const userId = interaction.user.id;
-    const backupsDirectory = path.join(__dirname, "backups", userId);
-
-    if (!fs.existsSync(backupsDirectory)) {
-      return interaction.reply("❌ Yedek klasörü bulunamadı!");
+    const backupsDirectory = getUserBackupsDir(interaction.user.id);
+    if (!backupsDirectory) {
+      return interaction.reply({ content: "❌ Geçersiz kullanıcı ID.", ephemeral: true });
     }
 
-    const backupFiles = fs.readdirSync(backupsDirectory).filter(file => file.endsWith(".json"));
+    let backupFiles = [];
+    try {
+      const entries = await fs.readdir(backupsDirectory);
+      backupFiles = entries.filter((file) => file.endsWith(".json"));
+    } catch {
+      return interaction.reply({ content: "❌ Hiç yedek bulunmamaktadır.", ephemeral: true });
+    }
 
     if (backupFiles.length === 0) {
-      return interaction.reply("❌ Hiç yedek bulunmamaktadır.");
+      return interaction.reply({ content: "❌ Hiç yedek bulunmamaktadır.", ephemeral: true });
     }
 
     const backupList = await Promise.all(
       backupFiles.map(async (file) => {
-        const backupPath = path.join(backupsDirectory, file);
-        let backupData;
-
+        const backupId = file.slice(0, -5);
         try {
-          backupData = JSON.parse(fs.readFileSync(backupPath, "utf-8"));
+          const raw = await fs.readFile(path.join(backupsDirectory, file), "utf-8");
+          const data = JSON.parse(raw);
+          return {
+            backupId,
+            createdAt: Number.isFinite(data.createdAt) ? data.createdAt : 0,
+            serverName: data.server?.name || "Bulunamadı",
+            totalChannels: Array.isArray(data.channels) ? data.channels.length : 0,
+            totalRoles: Array.isArray(data.roles) ? data.roles.length : 0,
+            corrupt: false,
+          };
         } catch (err) {
-          console.error("Yedek dosyası okunamadı:", err);
-          return `\`\`\`/backup-load backup_id:${file.replace(".json", "   ")}\`\`\` - Sunucu adı: Bulunamadı`;
+          console.error("[backup-list] Okunamayan yedek:", file, err.message);
+          return {
+            backupId,
+            createdAt: 0,
+            serverName: "Bozuk dosya",
+            totalChannels: 0,
+            totalRoles: 0,
+            corrupt: true,
+          };
         }
-
-        const serverName = backupData.server?.name || "Bulunamadı";
-        const channels = backupData.channels || [];
-        const roles = backupData.roles || [];
-
-        const totalChannels = channels.length;
-        const totalRoles = roles.length;
-
-        return {
-          backupId: file.replace(".json", ""),
-          serverName,
-          totalChannels,
-          totalRoles
-        };
       })
     );
 
-    const backupDescriptions = backupList.filter(backup => backup).map(backup => {
-      return `\`\`\`/backup-load backup_id:${backup.backupId}\`\`\` - Sunucu adı: ${backup.serverName}\n  - Toplam Kanal: ${backup.totalChannels}\n  - Toplam Rol: ${backup.totalRoles}`;
-    });
+    backupList.sort((a, b) => b.createdAt - a.createdAt || b.backupId.localeCompare(a.backupId));
 
-    if (backupDescriptions.length === 0) {
-      return interaction.reply("❌ Yedek dosyaları okunurken bir hata oluştu.");
-    }
+    const backupDescriptions = backupList.map((b) =>
+      b.corrupt
+        ? `\`\`\`/backup-delete backup_id:${b.backupId}\`\`\` - ⚠️ Bozuk yedek dosyası`
+        : `\`\`\`/backup-load backup_id:${b.backupId}\`\`\` - Sunucu: **${b.serverName}**\n  - Kanal: ${b.totalChannels} | Rol: ${b.totalRoles}`
+    );
 
     const itemsPerPage = 5;
     let currentPage = 0;
@@ -67,69 +72,51 @@ module.exports = {
 
     const generateEmbed = (page) => {
       const start = page * itemsPerPage;
-      const end = start + itemsPerPage;
-      const pageData = backupDescriptions.slice(start, end).join("\n");
-
+      const pageData = backupDescriptions.slice(start, start + itemsPerPage).join("\n");
       return new EmbedBuilder()
-        .setColor(0x7289DA)
+        .setColor(0x7289da)
         .setTitle("Mevcut Yedekler")
         .setDescription(`Kullanıcıya ait mevcut yedekler:\n${pageData}`)
-        .setFooter({ text: `Yedek Listesi - ${interaction.guild.name} | Sayfa ${page + 1}/${totalPages}`, iconURL: interaction.guild.iconURL() })
+        .setFooter({ text: `Yedek Listesi - ${interaction.guild.name} | Sayfa ${page + 1}/${totalPages}`, iconURL: interaction.guild.iconURL() || undefined })
         .setTimestamp()
-        .setThumbnail(interaction.user.avatarURL());
+        .setThumbnail(interaction.user.displayAvatarURL());
     };
 
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId("back")
-        .setLabel("Geri")
-        .setStyle(ButtonStyle.Primary)
-        .setEmoji("⬅️")  // Geri butonuna emoji ekleniyor
-        .setDisabled(currentPage === 0),
-      new ButtonBuilder()
-        .setCustomId("next")
-        .setLabel("İleri")
-        .setStyle(ButtonStyle.Primary)
-        .setEmoji("➡️")  // İleri butonuna emoji ekleniyor
-        .setDisabled(currentPage === totalPages - 1)
-    );
-
-    const embed = generateEmbed(currentPage);
-
-    const reply = await interaction.reply({ embeds: [embed], components: [row], fetchReply: true });
-
-    const filter = (i) => i.user.id === interaction.user.id;
-    const collector = reply.createMessageComponentCollector({ filter, time: 60000 });
-
-    collector.on("collect", async (i) => {
-      if (i.customId === "back" && currentPage > 0) {
-        currentPage--;
-      } else if (i.customId === "next" && currentPage < totalPages - 1) {
-        currentPage++;
-      }
-
-      // Butonları tekrar güncelle
-      const updatedRow = new ActionRowBuilder().addComponents(
+    const buildRow = (page, disabledAll = false) =>
+      new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("back")
           .setLabel("Geri")
           .setStyle(ButtonStyle.Primary)
           .setEmoji("⬅️")
-          .setDisabled(currentPage === 0),
+          .setDisabled(disabledAll || page === 0),
         new ButtonBuilder()
           .setCustomId("next")
           .setLabel("İleri")
           .setStyle(ButtonStyle.Primary)
           .setEmoji("➡️")
-          .setDisabled(currentPage === totalPages - 1)
+          .setDisabled(disabledAll || page >= totalPages - 1)
       );
 
-      await i.update({ embeds: [generateEmbed(currentPage)], components: [updatedRow] });
+    const reply = await interaction.reply({
+      embeds: [generateEmbed(currentPage)],
+      components: [buildRow(currentPage)],
+      fetchReply: true,
+    });
+
+    const collector = reply.createMessageComponentCollector({
+      filter: (i) => i.user.id === interaction.user.id,
+      time: 60000,
+    });
+
+    collector.on("collect", async (i) => {
+      if (i.customId === "back" && currentPage > 0) currentPage--;
+      else if (i.customId === "next" && currentPage < totalPages - 1) currentPage++;
+      await i.update({ embeds: [generateEmbed(currentPage)], components: [buildRow(currentPage)] }).catch(() => {});
     });
 
     collector.on("end", () => {
-      row.components.forEach(button => button.setDisabled(true));
-      reply.edit({ components: [row] });
+      reply.edit({ components: [buildRow(currentPage, true)] }).catch(() => {});
     });
   },
 };

@@ -1,6 +1,43 @@
-const { PermissionsBitField, ChannelType } = require("discord.js");
+const { ChannelType, OverwriteType } = require("discord.js");
 const fs = require("fs").promises;
-const path = require("path");
+const { getSafeBackupPath } = require("../../utils/helpers/backup");
+
+const VOICE_TYPES = new Set([ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
+const TEXT_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum]);
+
+function resolveOverwrites(list, guild, createdRolesByName, createdRolesById) {
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (const ow of list) {
+    if (!ow) continue;
+    let targetId = null;
+    if (ow.isEveryone || ow.roleName === "@everyone" || ow.id === guild.id) {
+      targetId = guild.id;
+    } else if (ow.type === OverwriteType.Member && ow.id) {
+      targetId = ow.id;
+    } else if (ow.id && createdRolesById[ow.id]) {
+      targetId = createdRolesById[ow.id];
+    } else if (ow.roleName && createdRolesByName[ow.roleName]) {
+      targetId = createdRolesByName[ow.roleName];
+    } else if (ow.roleName) {
+      const existing = guild.roles.cache.find((r) => r.name === ow.roleName);
+      if (existing) targetId = existing.id;
+    }
+    if (!targetId) continue;
+
+    try {
+      result.push({
+        id: targetId,
+        type: ow.type === OverwriteType.Member ? OverwriteType.Member : OverwriteType.Role,
+        allow: BigInt(ow.allow || "0"),
+        deny: BigInt(ow.deny || "0"),
+      });
+    } catch {
+      // Skip malformed overwrite entry
+    }
+  }
+  return result;
+}
 
 module.exports = {
   name: "backup-load",
@@ -10,13 +47,12 @@ module.exports = {
     {
       name: "backup_id",
       description: "Yüklenecek yedek ID'si",
-      type: 3, // STRING
+      type: 3,
       required: true,
     },
   ],
 
   run: async (client, interaction) => {
-    // Sunucu sahibi kontrolü
     if (interaction.user.id !== interaction.guild.ownerId) {
       return interaction.reply({
         content: "❌ Bu komutu kullanabilmek için sunucu sahibi olmalısın.",
@@ -24,122 +60,173 @@ module.exports = {
       });
     }
 
-    await interaction.deferReply();
+    const backupId = (interaction.options.getString("backup_id") || "").trim();
+    const backupPath = getSafeBackupPath(interaction.user.id, backupId);
+    if (!backupPath) {
+      return interaction.reply({
+        content: "❌ Geçersiz yedek ID'si.",
+        ephemeral: true,
+      });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    let backupData;
+    try {
+      const raw = await fs.readFile(backupPath, "utf8");
+      backupData = JSON.parse(raw);
+    } catch {
+      return interaction.editReply("❌ Belirtilen ID'ye ait geçerli bir yedek bulunamadı!").catch(() => {});
+    }
+
+    if (!backupData || !backupData.server) {
+      return interaction.editReply("❌ Yedek dosyası bozuk veya eksik!").catch(() => {});
+    }
+
+    const guild = interaction.guild;
+    const summary = { rolesCreated: 0, rolesFailed: 0, channelsCreated: 0, channelsFailed: 0 };
 
     try {
-      const userId = interaction.user.id;
-      const backupId = interaction.options.getString("backup_id");
-      const backupPath = path.join(__dirname, "backups", userId, `${backupId}.json`);
+      await interaction.editReply(`⏳ Yedek (\`${backupId}\`) yükleniyor... İşlem bitince DM üzerinden bilgi verilecek.`).catch(() => {});
 
-      // Yedek dosyasının varlığını kontrol et
-      try {
-        await fs.access(backupPath);
-      } catch {
-        return interaction.followUp("❌ Belirtilen ID'ye ait bir yedek bulunamadı!");
-      }
-
-      const backupRaw = await fs.readFile(backupPath, "utf8");
-      const backupData = JSON.parse(backupRaw);
-      const guild = interaction.guild;
-
-      // Botun rolünü al
       const botMember = await guild.members.fetch(client.user.id);
       const botRole = botMember.roles.highest;
 
-      // Mevcut rollerin silinmesi (@everyone, bot rolü, yönetilen roller ve bot'un üzerindeki roller hariç)
-      const roles = await guild.roles.fetch();
-      for (const role of roles.values()) {
-        if (role.id === guild.id) continue; // @everyone
-        if (role.id === botRole.id) continue; // bot'un kendi en yüksek rolü
-        if (role.managed) {
-          console.warn(`Rol atlandı (${role.name}): entegrasyon/bot rolü olduğu için silinemedi`);
+      // Mevcut rolleri temizle (@everyone, yönetilen ve botun üstündeki roller hariç)
+      const currentRoles = await guild.roles.fetch();
+      for (const role of currentRoles.values()) {
+        if (role.id === guild.id || role.id === botRole.id || role.managed || role.position >= botRole.position) {
           continue;
         }
-        if (role.position >= botRole.position) {
-          console.warn(`Rol atlandı (${role.name}): hiyerarşi kontrolü — bot'un en yüksek rolünün üstünde`);
-          continue;
+        await role.delete().catch((err) => console.warn(`[backup-load] Rol silinemedi (${role.name}):`, err.message));
+      }
+
+      // Mevcut kanalları temizle
+      const currentChannels = await guild.channels.fetch();
+      for (const channel of currentChannels.values()) {
+        await channel.delete().catch((err) => console.warn(`[backup-load] Kanal silinemedi (${channel.name}):`, err.message));
+      }
+
+      // Sunucu ayarlarını tek tek güvenli şekilde geri yükle
+      if (backupData.server.name) {
+        await guild.setName(backupData.server.name).catch((err) => console.warn("[backup-load] setName:", err.message));
+      }
+      if (backupData.server.icon) {
+        await guild.setIcon(backupData.server.icon).catch((err) => console.warn("[backup-load] setIcon:", err.message));
+      }
+      if (backupData.server.verificationLevel != null) {
+        await guild.setVerificationLevel(backupData.server.verificationLevel).catch((err) => console.warn("[backup-load] setVerificationLevel:", err.message));
+      }
+      if (backupData.server.defaultMessageNotifications != null) {
+        await guild.setDefaultMessageNotifications(backupData.server.defaultMessageNotifications).catch((err) => console.warn("[backup-load] setDefaultMessageNotifications:", err.message));
+      }
+
+      // Rolleri kopyalayarak en düşükten en yükseğe doğru oluştur (orijinal diziyi bozmaz)
+      const createdRolesByName = {};
+      const createdRolesById = {};
+      const roleList = Array.isArray(backupData.roles)
+        ? [...backupData.roles].filter((r) => r && r.name && r.name !== "@everyone").sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+        : [];
+
+      for (const roleData of roleList) {
+        try {
+          const newRole = await guild.roles.create({
+            name: roleData.name,
+            color: roleData.color ?? undefined,
+            hoist: Boolean(roleData.hoisted),
+            mentionable: Boolean(roleData.mentionable),
+            permissions: BigInt(roleData.permissions || "0"),
+          });
+          createdRolesByName[roleData.name] = newRole.id;
+          if (roleData.id) createdRolesById[roleData.id] = newRole.id;
+          summary.rolesCreated++;
+        } catch (err) {
+          summary.rolesFailed++;
+          console.warn(`[backup-load] Rol oluşturulamadı (${roleData.name}):`, err.message);
         }
-        await role.delete().catch(err => console.error(`Rol silinemedi (${role.name}):`, err));
       }
 
-      // Tüm kanalların silinmesi
-      const channels = await guild.channels.fetch();
-      for (const channel of channels.values()) {
-        await channel.delete().catch(err => console.error(`Kanal silinemedi (${channel.name}):`, err));
-      }
+      const validChannels = Array.isArray(backupData.channels) ? backupData.channels.filter((c) => c && c.name && c.type != null) : [];
+      const maxBitrate = guild.maximumBitrate || 96000;
 
-      // Sunucu ayarlarının geri yüklenmesi
-      await guild.setName(backupData.server.name);
-      if (backupData.server.icon) await guild.setIcon(backupData.server.icon);
-      await guild.setVerificationLevel(backupData.server.verificationLevel);
-      await guild.setDefaultMessageNotifications(backupData.server.defaultMessageNotifications);
-
-      // Rolleri ters sırayla oluştur (pozisyonların korunması için)
-      const createdRoles = {};
-      for (const roleData of backupData.roles.reverse()) {
-        const newRole = await guild.roles.create({
-          name: roleData.name,
-          color: roleData.color,
-          hoist: roleData.hoisted,
-          mentionable: roleData.mentionable,
-          // İzinleri BigInt olarak ayarla
-          permissions: BigInt(roleData.permissions),
-        });
-        createdRoles[roleData.name] = newRole.id;
-      }
-
-      // Kategorileri oluştur ve ID eşleştirmesini tut
+      // 1) Kategorileri oluştur (izinleriyle birlikte)
       const categoryMap = {};
-      const categories = backupData.channels.filter(channel => channel.type === ChannelType.GuildCategory);
-      for (const categoryData of categories) {
-        const category = await guild.channels.create({
-          name: categoryData.name,
-          type: ChannelType.GuildCategory,
-          position: categoryData.position,
-        });
-        categoryMap[categoryData.id] = category.id;
-      }
+      const categories = validChannels
+        .filter((c) => c.type === ChannelType.GuildCategory)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
-      // Diğer kanalları oluştur
-      const nonCategories = backupData.channels.filter(channel => channel.type !== ChannelType.GuildCategory);
-      for (const channelData of nonCategories) {
-        const newChannel = await guild.channels.create({
-          name: channelData.name,
-          type: channelData.type,
-          parent: channelData.parentId ? categoryMap[channelData.parentId] : null,
-          position: channelData.position,
-          nsfw: channelData.nsfw,
-          userLimit: channelData.userLimit || null,
-          bitrate: channelData.bitrate || null,
-        });
-
-        // Kanal izinlerini geri yükle
-        if (Array.isArray(channelData.permissionOverwrites)) {
-          const overwrites = channelData.permissionOverwrites
-            .map(permission => {
-              const role = guild.roles.cache.find(r => r.name === permission.roleName);
-              if (!role) {
-                console.warn(`Rol bulunamadı: ${permission.roleName}`);
-                return null;
-              }
-              return {
-                id: role.id,
-                allow: BigInt(permission.allow),
-                deny: BigInt(permission.deny),
-              };
-            })
-            .filter(Boolean);
-          
-          await newChannel.permissionOverwrites.set(overwrites).catch(err =>
-            console.error(`İzinler yüklenemedi (${newChannel.name}):`, err)
-          );
+      for (const catData of categories) {
+        try {
+          const overwrites = resolveOverwrites(catData.permissionOverwrites, guild, createdRolesByName, createdRolesById);
+          const category = await guild.channels.create({
+            name: catData.name,
+            type: ChannelType.GuildCategory,
+            position: catData.position ?? 0,
+            permissionOverwrites: overwrites,
+          });
+          if (catData.id) categoryMap[catData.id] = category.id;
+          summary.channelsCreated++;
+        } catch (err) {
+          summary.channelsFailed++;
+          console.warn(`[backup-load] Kategori oluşturulamadı (${catData.name}):`, err.message);
         }
       }
+
+      // 2) Diğer kanalları oluştur (sadece kanal türüne uygun özelliklerle)
+      const nonCategories = validChannels
+        .filter((c) => c.type !== ChannelType.GuildCategory)
+        .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+      for (const chData of nonCategories) {
+        try {
+          const overwrites = resolveOverwrites(chData.permissionOverwrites, guild, createdRolesByName, createdRolesById);
+          const options = {
+            name: chData.name,
+            type: chData.type,
+            parent: chData.parentId && categoryMap[chData.parentId] ? categoryMap[chData.parentId] : undefined,
+            position: chData.position ?? 0,
+            permissionOverwrites: overwrites,
+          };
+
+          if (TEXT_TYPES.has(chData.type)) {
+            if (chData.topic) options.topic = chData.topic;
+            options.nsfw = Boolean(chData.nsfw);
+            if (Number.isInteger(chData.rateLimitPerUser) && chData.rateLimitPerUser >= 0) {
+              options.rateLimitPerUser = Math.min(21600, chData.rateLimitPerUser);
+            }
+          } else if (VOICE_TYPES.has(chData.type)) {
+            if (Number.isInteger(chData.bitrate) && chData.bitrate >= 8000) {
+              options.bitrate = Math.min(chData.bitrate, maxBitrate);
+            }
+            if (Number.isInteger(chData.userLimit) && chData.userLimit >= 0 && chData.userLimit <= 99) {
+              options.userLimit = chData.userLimit;
+            }
+            options.nsfw = Boolean(chData.nsfw);
+          }
+
+          await guild.channels.create(options);
+          summary.channelsCreated++;
+        } catch (err) {
+          summary.channelsFailed++;
+          console.warn(`[backup-load] Kanal oluşturulamadı (${chData.name}):`, err.message);
+        }
+      }
+
+      const msg =
+        `✅ Yedek başarıyla yüklendi! Yedek ID: \`${backupId}\`\n` +
+        `• Roller: **${summary.rolesCreated}** oluşturuldu` + (summary.rolesFailed ? ` (${summary.rolesFailed} atlandı)` : "") + `\n` +
+        `• Kanallar: **${summary.channelsCreated}** oluşturuldu` + (summary.channelsFailed ? ` (${summary.channelsFailed} atlandı)` : "");
 
       const owner = await guild.fetchOwner();
-      await owner.send(`✅ Yedek başarıyla yüklendi! Yedek ID: \`${backupId}\``);
+      await owner.send(msg).catch(() => {
+        console.log("[backup-load] Owner DM kapalı:", msg);
+      });
     } catch (error) {
-      console.error(error);
+      console.error("[backup-load]", error);
+      const owner = await guild.fetchOwner().catch(() => null);
+      if (owner) {
+        await owner.send(`❌ Yedek yüklenirken hata oluştu (\`${backupId}\`): ${error.message}`).catch(() => {});
+      }
     }
   },
 };
