@@ -30,22 +30,26 @@ module.exports = {
         ephemeral: true,
       });
     const kanal2 = interaction.options.getChannel("kanal");
-    const s = interaction.options.getString("saniye");
-    if (s > 21600) return interaction.reply("Süre limiti maksimum **6** saat olabilir.");
-    
-    var request = require("request");
-    request({
-      url: `https://discordapp.com/api/v9/channels/${kanal2.id}`,
-      method: "PATCH",
-      json: {
-        rate_limit_per_user: s,
-      },
-      headers: {
-        Authorization: `Bot ${process.env.TOKEN}`,
-      },
-    });
-    interaction.reply(
-      `Yazma süre limiti **${s}** saniye olarak ayarlanmıştır.`
-    );
+    const raw = interaction.options.getString("saniye");
+    const seconds = Number(raw);
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 21600) {
+      return interaction.reply({
+        content: "Süre limiti **0** ile **21600** saniye (6 saat) arasında bir tam sayı olmalıdır.",
+        ephemeral: true,
+      });
+    }
 
-}};
+    try {
+      await kanal2.setRateLimitPerUser(seconds);
+      return interaction.reply(
+        `Yazma süre limiti **${seconds}** saniye olarak ayarlanmıştır.`
+      );
+    } catch (err) {
+      console.error("[yavaş-mod]", err);
+      return interaction.reply({
+        content: "Yavaş mod ayarlanırken bir hata oluştu.",
+        ephemeral: true,
+      });
+    }
+  },
+};
