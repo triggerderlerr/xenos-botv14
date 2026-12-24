@@ -37,9 +37,28 @@ async function welcomeRegister(interaction, member, cinsiyet) {
   }
   if (!kayitsizObj) throw new Error("Kayıtsız rolü sunucuda bulunamadı (silinmiş olabilir)!");
 
-  const isim = interaction.fields.getTextInputValue(NAME_INPUT);
-  if (!isim.trim().match(/^[a-zA-ZÇĞİÖŞÜçğıöşü]{2,}$/)) throw new Error("Geçerli bir isim girmelisin!");
-  const setName = isim.trim()[0].toUpperCase() + isim.trim().slice(1).toLowerCase();
+  if (
+    member.id === guild.ownerId ||
+    (interaction.user.id !== guild.ownerId &&
+      member.roles.highest.position >= interaction.member.roles.highest.position)
+  ) {
+    throw new Error("Kendini, sunucu sahibini veya kendinden üst/eşit yetkilileri kayıt edemezsin!");
+  }
+
+  const rawIsim = (interaction.fields.getTextInputValue(NAME_INPUT) || "").trim().replace(/\s+/g, " ");
+  if (
+    rawIsim.length < 2 ||
+    rawIsim.length > 32 ||
+    !/^[\p{L}\p{N} ._-]+$/u.test(rawIsim) ||
+    !/[\p{L}\p{N}]/u.test(rawIsim)
+  ) {
+    throw new Error("Geçerli bir isim girmelisin (2-32 karakter)!");
+  }
+  const setName = rawIsim
+    .split(" ")
+    .map((w) => (w ? w[0].toLocaleUpperCase("tr-TR") + w.slice(1) : ""))
+    .join(" ")
+    .slice(0, 32);
 
   const warnings = [];
   await member.setNickname(setName).catch((e) => warnings.push(`İsim değiştirilemedi: ${e.message}`));
@@ -91,7 +110,7 @@ module.exports = (client) => {
           return interaction.reply({ content: "Bu işlem için yetkin yok! Sadece kayıt yetkilileri kayıt yapabilir.", ephemeral: true });
         }
         const cinsiyet = customId.startsWith("kayit_wlc_kadin_") ? "kadın" : customId.startsWith("kayit_wlc_uye_") ? "üye" : "erkek";
-        const targetId = customId.slice(`kayit_wlc_${cinsiyet}_`.length);
+        const targetId = customId.split("_").pop();
         const member = await interaction.guild.members.fetch(targetId).catch(() => null);
         if (!member) return interaction.reply({ content: "Kayıt edilecek üye bulunamadı.", ephemeral: true });
 
@@ -114,9 +133,34 @@ module.exports = (client) => {
           return interaction.reply({ content: "Bu işlem için yetkin yok! Sadece kayıt yetkilileri bu işlemi yapabilir.", ephemeral: true });
         }
         const isBan = customId.startsWith("kayit_wlc_yasakla_");
-        const targetId = customId.slice(isBan ? "kayit_wlc_yasakla_".length : "kayit_wlc_at_".length);
+        const targetId = customId.split("_").pop();
         const member = await interaction.guild.members.fetch(targetId).catch(() => null);
         if (!member) return interaction.reply({ content: "İşlem yapılacak üye bulunamadı.", ephemeral: true });
+
+        if (
+          member.id === interaction.user.id ||
+          member.id === client.user.id ||
+          member.id === interaction.guild.ownerId
+        ) {
+          return interaction.reply({ content: "Bu kullanıcıya işlem uygulayamazsın.", ephemeral: true });
+        }
+
+        if (
+          interaction.user.id !== interaction.guild.ownerId &&
+          member.roles.highest.position >= interaction.member.roles.highest.position
+        ) {
+          return interaction.reply({
+            content: `Kendinden üst veya eşit yetkideki bir kullanıcıyı ${isBan ? "yasaklayamazsın" : "atamazsın"}!`,
+            ephemeral: true,
+          });
+        }
+
+        if (isBan ? !member.bannable : !member.kickable) {
+          return interaction.reply({
+            content: `Botun yetkisi bu kullanıcıyı ${isBan ? "yasaklamak" : "atmak"} için yetersiz.`,
+            ephemeral: true,
+          });
+        }
 
         try {
           if (isBan) {
@@ -229,18 +273,6 @@ module.exports = (client) => {
 
       // Eylem butonları (uzun sürebilir, önce deff
       await interaction.deferUpdate();
-
-      if (customId === BTN.ileri) {
-        register.setPage(guild.id, register.PAGES.ALTYAPI);
-        await interaction.editReply(register.renderPage(guild, register.PAGES.ALTYAPI));
-        return interaction.followUp({ content: "📄 **Kurulum** sayfasına geçildi.", ephemeral: true });
-      }
-
-      if (customId === BTN.geri) {
-        register.setPage(guild.id, register.PAGES.AYARLAR);
-        await interaction.editReply(register.renderPage(guild, register.PAGES.AYARLAR));
-        return interaction.followUp({ content: "📄 **Ayarlar** sayfasına geçildi.", ephemeral: true });
-      }
 
       if (customId === BTN.kur) {
         if (register.isInstalled(guild.id)) {
