@@ -29,6 +29,8 @@ module.exports = {
       description: `**•** Hatanın sebebini bilmiyorum.`
     };
 
+    await interaction.deferReply();
+
     if (command == "kedi") {
 
       const cevaplar = [
@@ -44,9 +46,9 @@ module.exports = {
       try {
         const res = await axios.get(`https://api.thecatapi.com/v1/images/search`, { timeout: 10000 });
         const imgUrl = res.data && res.data[0] && res.data[0].url;
-        if (!imgUrl) return interaction.reply({ embeds: [errorEmbed] });
+        if (!imgUrl) return interaction.editReply({ embeds: [errorEmbed] });
 
-        return await interaction.reply({
+        return await interaction.editReply({
           embeds: [
             {
               color: 0xEB1C5A,
@@ -61,7 +63,7 @@ module.exports = {
           ]
         });
       } catch (err) {
-        return interaction.reply({ embeds: [errorEmbed] });
+        return interaction.editReply({ embeds: [errorEmbed] });
       }
 
     } else if (command == "köpek") {
@@ -79,9 +81,9 @@ module.exports = {
       try {
         const res = await axios.get(`https://dog.ceo/api/breeds/image/random`, { timeout: 10000 });
         const imgUrl = res.data && res.data.message;
-        if (!imgUrl) return interaction.reply({ embeds: [errorEmbed] });
+        if (!imgUrl) return interaction.editReply({ embeds: [errorEmbed] });
 
-        return await interaction.reply({
+        return await interaction.editReply({
           embeds: [
             {
               color: 0xEB1C5A,
@@ -96,7 +98,7 @@ module.exports = {
           ]
         });
       } catch (err) {
-        return interaction.reply({ embeds: [errorEmbed] });
+        return interaction.editReply({ embeds: [errorEmbed] });
       }
 
     }

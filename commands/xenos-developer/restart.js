@@ -1,6 +1,5 @@
-const { Client, EmbedBuilder } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
 const config = require('../../utils/constants/config.json');
-const messages = require('../../utils/constants/messages');
 
 module.exports = {
     name: "restart",

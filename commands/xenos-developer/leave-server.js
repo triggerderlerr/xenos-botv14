@@ -1,8 +1,4 @@
-const { PermissionsBitField } = require("discord.js");
-const db = require("../../utils/database/kv");
 const config = require('../../utils/constants/config.json');
-const { EmbedBuilder } = require('discord.js');
-const messages = require('../../utils/constants/messages');
 
 module.exports = {
     name: "leave",

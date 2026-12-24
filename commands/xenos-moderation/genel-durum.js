@@ -1,5 +1,4 @@
 const { EmbedBuilder, PermissionsBitField, ButtonBuilder, ButtonStyle, ActionRowBuilder, ComponentType } = require("discord.js");
-const Discord = require("discord.js");
 const db = require("../../utils/database/kv");
 
 module.exports = {
@@ -96,24 +95,28 @@ module.exports = {
           .setCustomId("glogs")
       );
     
-    const msg = await interaction.reply({ embeds: [embed], components: [row] });
+    const msg = await interaction.reply({ embeds: [embed], components: [row], fetchReply: true });
 
-    const collector = msg.createMessageComponentCollector({ componentType: ComponentType.Button, time: 60000 });
+    const collector = msg.createMessageComponentCollector({
+      componentType: ComponentType.Button,
+      filter: (i) => i.user.id === interaction.user.id,
+      time: 60000,
+    });
 
-    collector.on('collect', async interaction => {
-      if (interaction.customId === 'gkayıt') {
-        return interaction.update({ embeds: [embed] });
-      } else if (interaction.customId === 'gkoruma') {
-        return interaction.update({ embeds: [embed2] });
-      } else if (interaction.customId === 'gstats') {
-        return interaction.update({ embeds: [embed3] });
-      } else if (interaction.customId === 'glogs') {
-        return interaction.update({ embeds: [embed4] });
+    collector.on('collect', async (i) => {
+      if (i.customId === 'gkayıt') {
+        return i.update({ embeds: [embed] }).catch(() => {});
+      } else if (i.customId === 'gkoruma') {
+        return i.update({ embeds: [embed2] }).catch(() => {});
+      } else if (i.customId === 'gstats') {
+        return i.update({ embeds: [embed3] }).catch(() => {});
+      } else if (i.customId === 'glogs') {
+        return i.update({ embeds: [embed4] }).catch(() => {});
       }
     });
-    
-    collector.on('end', collected => {
-      collector.stop();
+
+    collector.on('end', () => {
+      interaction.editReply({ components: [] }).catch(() => {});
     });
   }
 };

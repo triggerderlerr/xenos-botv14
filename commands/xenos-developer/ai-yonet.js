@@ -5,7 +5,6 @@ const {
   ChannelType,
   EmbedBuilder,
   OverwriteType,
-  PermissionsBitField,
 } = require("discord.js");
 const axios = require("axios");
 const db = require("../../utils/database/kv");
@@ -195,13 +194,6 @@ function sanitizeColor(hex) {
   if (typeof hex !== "string") return undefined;
   const clean = hex.trim();
   return /^#?[0-9a-fA-F]{6}$/.test(clean) ? (clean.startsWith("#") ? clean : `#${clean}`) : undefined;
-}
-
-function buildPermFlags(list) {
-  if (!Array.isArray(list)) return [];
-  return list
-    .filter((name) => typeof name === "string" && ALLOWED_PERMS.has(name) && PermissionsBitField.Flags[name] != null)
-    .map((name) => PermissionsBitField.Flags[name]);
 }
 
 function describeAction(a, guild) {

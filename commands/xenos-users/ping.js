@@ -1,4 +1,4 @@
-const { Client, EmbedBuilder } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
 
 module.exports = {
   name: "ping",
@@ -7,11 +7,6 @@ module.exports = {
   options: [],
 
   run: async(client, interaction) => {
-
-    const { user, guildId, channel } = interaction;
-
-
-    interaction.reply({ embeds: [ new EmbedBuilder().setDescription(`Pong! ***${client.ws.ping}ms***`).setColor("#2B2D31") ], ephemeral: true })
-
-
-}};
+    interaction.reply({ embeds: [ new EmbedBuilder().setDescription(`Pong! ***${client.ws.ping}ms***`).setColor("#2B2D31") ], ephemeral: true });
+  }
+};

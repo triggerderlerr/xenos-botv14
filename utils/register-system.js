@@ -13,8 +13,6 @@ const NAMES_KEY = (guildId) => `kayitadlar_${guildId}`;
 const TYPES_KEY = (guildId) => `kayitTipler_${guildId}`;
 
 // Aktif/pasif kayıt tipleri (erkek / kadın / üye) — varsayılan hepsi açık
-const DEFAULT_TYPES = { erkek: true, kadın: true, üye: true };
-
 const getTypes = (guildId) => {
   const stored = db.get(TYPES_KEY(guildId)) || {};
   return {
@@ -22,17 +20,6 @@ const getTypes = (guildId) => {
     kadın: stored.kadın !== false,
     üye: stored.üye !== false
   };
-};
-
-const setTypes = (guildId, body) => {
-  const current = getTypes(guildId);
-  const next = {
-    erkek: body.erkek !== undefined ? !!body.erkek : current.erkek,
-    kadın: body.kadın !== undefined ? !!body.kadın : current.kadın,
-    üye: body.üye !== undefined ? !!body.üye : current.üye
-  };
-  db.set(TYPES_KEY(guildId), next);
-  return next;
 };
 
 const DEFAULT_NAMES = {
@@ -48,17 +35,6 @@ const getNames = (guildId) => {
     kayitkanal: stored.kayitkanal || DEFAULT_NAMES.kayitkanal,
     teyit: stored.teyit || DEFAULT_NAMES.teyit
   };
-};
-
-const setNames = (guildId, body) => {
-  const current = getNames(guildId);
-  const next = {
-    kategori: body.kategori !== undefined ? String(body.kategori).slice(0, 32) : current.kategori,
-    kayitkanal: body.kayitkanal !== undefined ? String(body.kayitkanal).slice(0, 32) : current.kayitkanal,
-    teyit: body.teyit !== undefined ? String(body.teyit).slice(0, 32) : current.teyit
-  };
-  db.set(NAMES_KEY(guildId), next);
-  return next;
 };
 
 const REGISTER_KEYS = (guildId) => [
@@ -698,24 +674,15 @@ module.exports = {
   RECORD_KEY,
   PANEL_KEY,
   REGISTER_KEYS,
-  NAMES_KEY,
-  TYPES_KEY,
-  DEFAULT_TYPES,
-  getNames,
-  setNames,
   getTypes,
-  setTypes,
   BTN,
   roleFields,
   roleLabels,
   isInstalled,
-  valueLine,
   buildPanelEmbed,
   renderPage,
-  mainRows,
   roleSelectRow,
   channelSelectRow,
-  cancelRow,
   selectStageRows,
   gifModal,
   welcomeButtons,

@@ -30,26 +30,32 @@ module.exports = {
   run: async (client, interaction) => {
     const işlem = interaction.options.getString('çeşit');
 
-    // NSFW kanal kontrolü
-    if (interaction.channel.nsfw) {
-      try {
-        const response = await axios.get('https://nekobot.xyz/api/image', {
-          params: { type: işlem },
-          timeout: 10000,
-        });
-        
-        const pgif = new Discord.EmbedBuilder()
-          .setTitle('Enjoy :smiling_imp:')
-          .setImage(response.data?.message)
-          .setColor("#2B2D31");
-        
-        interaction.reply({ embeds: [pgif] });
-      } catch (err) {
-        console.error(err);
-        interaction.reply("Bir hata oluştu! Lütfen daha sonra tekrar deneyin.");
+    if (!interaction.channel?.nsfw) {
+      return interaction.reply({ content: "**Bu bir NSFW kanalı değil!**", ephemeral: true });
+    }
+
+    await interaction.deferReply();
+
+    try {
+      const response = await axios.get('https://nekobot.xyz/api/image', {
+        params: { type: işlem },
+        timeout: 10000,
+      });
+
+      const imageUrl = response.data?.message;
+      if (!imageUrl) {
+        return interaction.editReply("İçerik alınamadı, biraz sonra tekrar dene.");
       }
-    } else {
-      interaction.reply("**Bu bir NSFW kanalı değil!**");
+
+      const pgif = new Discord.EmbedBuilder()
+        .setTitle('Enjoy :smiling_imp:')
+        .setImage(imageUrl)
+        .setColor("#2B2D31");
+
+      return interaction.editReply({ embeds: [pgif] });
+    } catch (err) {
+      console.error(err);
+      return interaction.editReply("Bir hata oluştu! Lütfen daha sonra tekrar deneyin.");
     }
   }
 };

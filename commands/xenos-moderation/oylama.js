@@ -1,4 +1,4 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { EmbedBuilder, PermissionsBitField } = require("discord.js");
 
 module.exports = {
   name: "oylama",
@@ -6,28 +6,38 @@ module.exports = {
   type: 1,
   options: [
     {
-        name: "içerik",
-        description: "Oylama Seçeneğini Gir!",
-        type: 3,
-        required: true,
+      name: "içerik",
+      description: "Oylama Seçeneğini Gir!",
+      type: 3,
+      required: true,
     },
   ],
 
   run: async (client, interaction) => {
-    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageNicknames)) {
-      return interaction.reply({ content: "İsimleri Yönet Yetkin Yok!", ephemeral: true });
+    if (
+      !interaction.member.permissions.has(PermissionsBitField.Flags.ManageMessages) &&
+      !interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)
+    ) {
+      return interaction.reply({ content: "Mesajları Yönet yetkin yok!", ephemeral: true });
     }
 
     const oylama = interaction.options.getString("içerik");
     const embed = new EmbedBuilder()
       .setTitle(`${interaction.guild.name} - Oylama Sistemi!`)
       .setDescription(`Oylama: **${oylama}**`)
-      .setColor("Green");
+      .setColor("#2B2D31")
+      .setTimestamp();
 
-    interaction.channel.send({ embeds: [embed] }).then((mesaj) => {
-      interaction.reply({ content: "Oylama Başarıyla Oluşturuldu.", ephemeral: true });
-      mesaj.react("✅");
-      mesaj.react("❌");
-    });
+    try {
+      const mesaj = await interaction.channel.send({ embeds: [embed] });
+      await interaction.reply({ content: "Oylama başarıyla oluşturuldu.", ephemeral: true });
+      await mesaj.react("✅").catch(() => {});
+      await mesaj.react("❌").catch(() => {});
+    } catch {
+      return interaction.reply({
+        content: "Oylama gönderilemedi (kanal izinlerini kontrol et).",
+        ephemeral: true,
+      }).catch(() => {});
+    }
   },
 };

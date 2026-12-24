@@ -1,4 +1,3 @@
-const { PermissionsBitField } = require("discord.js");
 const db = require("../../utils/database/kv");
 
 module.exports = {
@@ -15,8 +14,13 @@ module.exports = {
         ephemeral: true,
       });
 
-    const keys = db.all().filter(entry => entry.id.endsWith(`_${interaction.guild.id}`));
-    keys.forEach(entry => db.delete(entry.id));
+    const guildId = interaction.guild.id;
+    const keys = db.all().filter(
+      (entry) =>
+        entry.id.endsWith(`_${guildId}`) ||
+        entry.id.includes(`_${guildId}_`)
+    );
+    keys.forEach((entry) => db.delete(entry.id));
 
     interaction.reply({ content: "Veritabanı başarıyla sıfırlandı.", ephemeral: true });
   },

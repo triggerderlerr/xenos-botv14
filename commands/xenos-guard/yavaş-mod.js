@@ -1,4 +1,4 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 module.exports = {
   name: "yavaş-mod",
   description: "Kanalın Yavaş Modunu Ayarlarsın!",

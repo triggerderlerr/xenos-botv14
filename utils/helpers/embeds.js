@@ -244,7 +244,7 @@ module.exports = {
       .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Yeni Emoji Eklendi`,
-        iconURL: client.user.displayAvatarURL({ dynamic: 4096 }),
+        iconURL: client.user.displayAvatarURL({ size: 4096 }),
       })
       .setThumbnail(emoji.url)
       .addFields(
@@ -401,7 +401,7 @@ module.exports = {
       })
       .setDescription(`### Mesaj İçeriği\n\`\`\`${safeCodeBlock(message.content)}\`\`\``)
       .addFields(
-        { name: "Kullanıcı", value: `<@${message.author.id}> (\`${message.author.id}\`)`, inline: true },
+        { name: "Kullanıcı", value: message.author ? `<@${message.author.id}> (\`${message.author.id}\`)` : "Bilinmiyor", inline: true },
         { name: "Kanal", value: `<#${message.channel.id}>`, inline: true },
         { name: "Zaman", value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
       );
@@ -430,7 +430,7 @@ module.exports = {
       })
       .setDescription(`### Yeni İçerik\n\`\`\`${safeCodeBlock(newMessage.content)}\`\`\``)
       .addFields(
-        { name: "Kullanıcı", value: `<@${newMessage.author.id}> (\`${newMessage.author.id}\`)`, inline: true },
+        { name: "Kullanıcı", value: newMessage.author ? `<@${newMessage.author.id}> (\`${newMessage.author.id}\`)` : "Bilinmiyor", inline: true },
         { name: "Kanal", value: `<#${newMessage.channel.id}>`, inline: true },
         { name: "Zaman", value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
       );
