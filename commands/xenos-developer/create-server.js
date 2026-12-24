@@ -107,6 +107,15 @@ module.exports = {
         "#2ECC71"
       );
 
+      // Varsayılan sunucu adını ayarla
+      try {
+        await guild.setName("Default Server");
+        roleNotes.push("• Sunucu adı `Default Server` olarak ayarlandı");
+      } catch (err) {
+        console.error("[create-server] setName failed:", err);
+        roleNotes.push(`• Sunucu adı ayarlanamadı: ${err.message}`);
+      }
+
       // Varsayılan sunucu ikonunu (utils/constants/default-server-icon.png) otomatik ayarla
       try {
         const iconBuf = await fs.readFile(DEFAULT_ICON_PATH);
