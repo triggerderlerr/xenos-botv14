@@ -20,7 +20,15 @@ const MAX_REQUESTS = 50; // 1 dakikada maksimum istek sayısı
 
 require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 
-const INTENTS = Object.values(GatewayIntentBits);
+const INTENTS = [
+  GatewayIntentBits.Guilds,
+  GatewayIntentBits.GuildMembers,
+  GatewayIntentBits.GuildModeration,
+  GatewayIntentBits.GuildEmojisAndStickers,
+  GatewayIntentBits.GuildVoiceStates,
+  GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.MessageContent,
+];
 const PARTIALS = Object.values(Partials);
 
 const client = new Client({
@@ -494,23 +502,6 @@ client.on("interactionCreate", async (interaction) => {
             });
         }
     }
-});
-
-// Sunucuya katılan birine otomatik rol verme kodu
-client.on('guildMemberAdd', async (member) => {
-  if (member.user?.bot) return;
-
-  const rolID = db.get(`otorol_${member.guild.id}`);
-  if (!rolID) return;
-  if (member.roles.cache.has(rolID)) return;
-
-  try {
-    // ID ile doğrudan rol ekle (cache'te olmasa da çalışır)
-    await member.roles.add(rolID);
-    console.log(`${member.user.tag} kullanıcısına otomatik rol verildi.`);
-  } catch (error) {
-    console.error(`${member.user.tag} kullanıcısına rol verilirken hata: ${error.message} (Rol: ${rolID} - Bot rolü rolün altında veya Rolleri Yönet yetkisi yok olabilir.)`);
-  }
 });
 
 // Yedek dosyasının yolu
