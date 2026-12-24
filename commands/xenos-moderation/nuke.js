@@ -1,4 +1,4 @@
-const { MessageEmbed,CommandInteraction,Client,PermissionsBitField } = require("discord.js");
+const { CommandInteraction, Client, PermissionsBitField } = require("discord.js");
 module.exports = {
     name:"nuke",
     description: 'Kanalı Temizler Ve Yeniden Oluşturur',
