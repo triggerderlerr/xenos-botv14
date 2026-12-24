@@ -5,7 +5,8 @@ const {
   AudioPlayerStatus, 
   VoiceConnectionStatus, 
   entersState,
-  StreamType 
+  StreamType,
+  generateDependencyReport
 } = require('@discordjs/voice');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -19,6 +20,7 @@ class MusicManager {
     this.queues = new Map();
     this.binaryPath = this.resolveYtDlpBinary();
     this.initPromise = this.ensureYtDlpBinary();
+    console.log('[MUSIC DEPS]\n' + generateDependencyReport());
   }
 
   // İşletim sistemine uygun binary yolunu belirler
@@ -333,7 +335,7 @@ class MusicManager {
       const args = [
         targetUrl,
         '-g',
-        '-f', 'ba/b',
+        '-f', 'bestaudio[protocol=https]/ba/b',
         '--no-warnings'
       ];
 
@@ -356,13 +358,19 @@ class MusicManager {
     });
   }
 
+  killFfmpeg(queue) {
+    if (queue?.ffmpegProc) {
+      try { queue.ffmpegProc.kill('SIGKILL'); } catch (_) {}
+      queue.ffmpegProc = null;
+    }
+  }
+
   // FFmpeg ile doğrudan Discord için OggOpus stream üretimi (Saf Opus, CPU dostu, sıfır gecikme!)
   createStreamFromUrl(directAudioUrl) {
-    const ffArgs = [
-      '-reconnect', '1',
-      '-reconnect_streamed', '1',
-      '-reconnect_delay_max', '5'
-    ];
+    const isHls = /\.m3u8(\?|$)/i.test(directAudioUrl);
+    const ffArgs = isHls
+      ? []
+      : ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'];
 
     if (process.env.YTDLP_PROXY && /googlevideo\.com/i.test(directAudioUrl)) {
       ffArgs.push('-http_proxy', process.env.YTDLP_PROXY);
@@ -370,6 +378,7 @@ class MusicManager {
 
     ffArgs.push(
       '-i', directAudioUrl,
+      '-vn',
       '-c:a', 'libopus',
       '-b:a', '128k',
       '-ar', '48000',
@@ -384,13 +393,13 @@ class MusicManager {
 
     ffmpegProc.stderr.on('data', chunk => {
       const line = chunk.toString();
-      if (line.includes('Error') || line.includes('error')) {
-        console.error('[FFMPEG Error Details]', line.trim());
+      if (/error|failed|invalid|403|404|tls|forbidden|unable|corrupt/i.test(line)) {
+        console.error('[FFMPEG Error Details]', line.trim().slice(0, 300));
       }
     });
 
     ffmpegProc.on('error', err => console.error('[FFMPEG Process Error]', err.message));
-    return ffmpegProc.stdout;
+    return { stream: ffmpegProc.stdout, process: ffmpegProc };
   }
 
   // Şimdi Çalıyor Embed'ini Üretir
@@ -527,11 +536,16 @@ class MusicManager {
         paused: false,
         loop: false,
         nowPlayingMsg: null,
-        isShowingQueue: false
+        isShowingQueue: false,
+        ffmpegProc: null
       };
 
       this.queues.set(guild.id, queue);
       connection.subscribe(player);
+
+      connection.on('error', err => {
+        console.error(`[MUSIC] Ses Bağlantı Hatası [${guild.id}]:`, err.message);
+      });
 
       connection.on('stateChange', (oldState, newState) => {
         console.log(`[MUSIC] Ses Bağlantı Durumu [${guild.id}]: ${oldState.status} -> ${newState.status}`);
@@ -580,6 +594,7 @@ class MusicManager {
 
       connection.on(VoiceConnectionStatus.Disconnected, () => {
         console.log(`[MUSIC] Ses bağlantısı kesildi: ${guild.id}`);
+        this.killFfmpeg(queue);
         this.queues.delete(guild.id);
       });
     }
@@ -672,12 +687,13 @@ class MusicManager {
         }
       }
 
-      // 3. ADIM: FFmpeg ile OggOpus akışı oluştur ve player'a ver
-      const stream = this.createStreamFromUrl(directAudioUrl);
+      // 3. ADIM: Önceki FFmpeg sürecini temizle, yeni OggOpus akışı oluştur ve player'a ver
+      this.killFfmpeg(queue);
+      const { stream, process: ffmpegProc } = this.createStreamFromUrl(directAudioUrl);
+      queue.ffmpegProc = ffmpegProc;
 
       const resource = createAudioResource(stream, {
-        inputType: StreamType.OggOpus,
-        inlineVolume: true
+        inputType: StreamType.OggOpus
       });
 
       queue.player.play(resource);
@@ -738,6 +754,7 @@ class MusicManager {
     const queue = this.queues.get(guildId);
     if (!queue) return false;
     queue.songs = [];
+    this.killFfmpeg(queue);
     queue.player.stop();
     if (queue.connection) {
       queue.connection.destroy();
