@@ -8,36 +8,31 @@ module.exports = {
   options: [],
 
   run: async (client, interaction) => {
-    const members = interaction.guild.members.cache;
-    let stats = [];
-    let topPerformers = [];
+    const prefix = `handledTickets_${interaction.guild.id}_`;
+    const entries = db
+      .all()
+      .filter((e) => e.id.startsWith(prefix) && Number(e.data) > 0)
+      .map((e) => {
+        const userId = e.id.slice(prefix.length);
+        const member = interaction.guild.members.cache.get(userId);
+        return {
+          userId,
+          tag: member ? member.user.tag : `<@${userId}>`,
+          tickets: Number(e.data),
+        };
+      })
+      .sort((a, b) => b.tickets - a.tickets);
 
-    // Ticket istatistiklerini toplama
-    members.forEach((member) => {
-      const handledTickets = db.get(`handledTickets_${interaction.guild.id}_${member.id}`);
-      const totalResolved = handledTickets || 0;
-
-      if (totalResolved > 0) {
-        stats.push({
-          name: 'Ticket Sıralaması',
-          value: `Kullanıcı: **${member.user.tag}**\nÇözülen destek: **${totalResolved} Adet**`,
-          inline: false
-        });
-
-        topPerformers.push({ 
-          user: member.user.tag,
-          tickets: totalResolved 
-        });
-      }
-    });
-
-    topPerformers.sort((a, b) => b.tickets - a.tickets);
-
-    const top3 = topPerformers.slice(0, 3);
-
-    if (stats.length === 0) {
+    if (entries.length === 0) {
       return interaction.reply({ content: "Henüz hiçbir ticket ile ilgilenilmemiş.", ephemeral: true });
     }
+
+    const stats = entries.map((e) => ({
+      name: e.tag,
+      value: `Çözülen destek: **${e.tickets}**`,
+      inline: false,
+    }));
+    const top3 = entries.slice(0, 3);
 
     const usersPerPage = 10;
     const totalPages = Math.ceil(stats.length / usersPerPage);
