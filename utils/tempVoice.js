@@ -17,6 +17,7 @@ const musicManager = require("./music/MusicManager");
 
 const CONFIG_KEY = (guildId) => `jtcConfig_${guildId}`;
 const ROOMS_KEY = (guildId) => `jtcRooms_${guildId}`;
+const PREFS_KEY = (guildId, userId) => `jtcPrefs_${guildId}_${userId}`;
 const ROOMS_PREFIX = "jtcRooms_";
 const CONFIG_PREFIX = "jtcConfig_";
 
@@ -25,6 +26,7 @@ const RENAME_WINDOW_MS = 10 * 60 * 1000;
 const RENAME_LIMIT = 2;
 const TRANSIENT_TTL_MS = 30 * 1000;
 const MAX_CATEGORY_CHANNELS = 50;
+const MAX_SAVED_USERS = 25;
 
 const BITRATE_CHOICES = [32, 64, 96, 128, 256, 384];
 
@@ -62,6 +64,34 @@ function saveRooms(guildId, rooms) {
   }
   db.set(ROOMS_KEY(guildId), rooms);
   return rooms;
+}
+
+function getUserPrefs(guildId, userId) {
+  if (!guildId || !userId) return null;
+  const prefs = db.get(PREFS_KEY(guildId, userId));
+  return prefs && typeof prefs === "object" ? prefs : null;
+}
+
+function updateUserPrefs(guildId, userId, patch) {
+  if (!guildId || !userId || !patch) return null;
+  const current = getUserPrefs(guildId, userId) || {};
+  const next = { ...current, ...patch };
+  if (Array.isArray(next.permitted)) {
+    next.permitted = [...new Set(next.permitted)].slice(-MAX_SAVED_USERS);
+  }
+  if (Array.isArray(next.blocked)) {
+    next.blocked = [...new Set(next.blocked)].slice(-MAX_SAVED_USERS);
+  }
+  db.set(PREFS_KEY(guildId, userId), next);
+  return next;
+}
+
+function resetUserPrefs(guildId, userId) {
+  db.delete(PREFS_KEY(guildId, userId));
+  return {
+    ok: true,
+    message: "🔄 Kayıtlı oda ayarların sıfırlandı. Bir sonraki odan sunucu varsayılanlarıyla açılacak.",
+  };
 }
 
 function isTempVoiceChannel(guildId, channelOrId) {
@@ -123,6 +153,30 @@ function upsertOverwrite(list, entry) {
   const idx = list.findIndex((ow) => ow.id === entry.id);
   if (idx !== -1) list[idx] = entry;
   else list.push(entry);
+}
+
+function patchOverwriteBits(list, id, type, { allow = [], deny = [] } = {}) {
+  let allowMask = 0n;
+  for (const bit of allow) allowMask |= BigInt(bit);
+  let denyMask = 0n;
+  for (const bit of deny) denyMask |= BigInt(bit);
+
+  const idx = list.findIndex((ow) => ow.id === id);
+  if (idx === -1) {
+    list.push({ id, type, allow: allowMask, deny: denyMask });
+    return;
+  }
+
+  const prev = list[idx];
+  const toBits = (v) => {
+    if (Array.isArray(v)) return v.reduce((acc, b) => acc | BigInt(b), 0n);
+    return BigInt(v || 0);
+  };
+  let curAllow = toBits(prev.allow);
+  let curDeny = toBits(prev.deny);
+  curAllow = (curAllow | allowMask) & ~denyMask;
+  curDeny = (curDeny | denyMask) & ~allowMask;
+  list[idx] = { id, type: prev.type ?? type, allow: curAllow, deny: curDeny };
 }
 
 function canManageRoom(member, guild, room) {
@@ -536,12 +590,17 @@ async function teardownTempVoice(guild, { deleteChannels = false } = {}) {
   db.delete(ROOMS_KEY(guildId));
   db.delete(CONFIG_KEY(guildId));
 
+  const prefsPrefix = `jtcPrefs_${guildId}_`;
+  for (const entry of db.all()) {
+    if (entry.id.startsWith(prefsPrefix)) db.delete(entry.id);
+  }
+
   return { deletedRooms, deletedSetupChannels };
 }
 
 // ---------------- ORTAK ODA İŞLEMLERİ ----------------
 
-async function setRoomLock(guild, channel, room, lockBool) {
+async function setRoomLock(guild, channel, room, lockBool, actorId = null) {
   await channel.permissionOverwrites.edit(guild.id, {
     Connect: lockBool ? false : null,
   });
@@ -549,6 +608,9 @@ async function setRoomLock(guild, channel, room, lockBool) {
   if (rooms[channel.id]) {
     rooms[channel.id].locked = Boolean(lockBool);
     saveRooms(guild.id, rooms);
+  }
+  if (!actorId || actorId === room.ownerId) {
+    updateUserPrefs(guild.id, room.ownerId, { locked: Boolean(lockBool) });
   }
   await refreshRoomPanel(guild, channel.id);
   return {
@@ -559,7 +621,7 @@ async function setRoomLock(guild, channel, room, lockBool) {
   };
 }
 
-async function setRoomHide(guild, channel, room, hideBool) {
+async function setRoomHide(guild, channel, room, hideBool, actorId = null) {
   await channel.permissionOverwrites.edit(guild.id, {
     ViewChannel: hideBool ? false : null,
   });
@@ -576,6 +638,9 @@ async function setRoomHide(guild, channel, room, hideBool) {
     rooms[channel.id].hidden = Boolean(hideBool);
     saveRooms(guild.id, rooms);
   }
+  if (!actorId || actorId === room.ownerId) {
+    updateUserPrefs(guild.id, room.ownerId, { hidden: Boolean(hideBool) });
+  }
   await refreshRoomPanel(guild, channel.id);
   return {
     ok: true,
@@ -585,7 +650,7 @@ async function setRoomHide(guild, channel, room, hideBool) {
   };
 }
 
-async function renameRoom(guild, channel, room, rawName) {
+async function renameRoom(guild, channel, room, rawName, actorId = null) {
   const cleanName = String(rawName || "").replace(/\s+/g, " ").trim();
   if (cleanName.length < 2 || cleanName.length > 90) {
     return { ok: false, message: "Oda adı **2 ile 90 karakter** arasında olmalıdır." };
@@ -612,17 +677,23 @@ async function renameRoom(guild, channel, room, rawName) {
     rooms[channel.id].renameTimestamps = recent;
     saveRooms(guild.id, rooms);
   }
+  if (!actorId || actorId === room.ownerId) {
+    updateUserPrefs(guild.id, room.ownerId, { name: cleanName });
+  }
   await refreshRoomPanel(guild, channel.id);
   return { ok: true, message: `📝 Oda adı **${cleanName}** olarak güncellendi.` };
 }
 
-async function setRoomLimit(guild, channel, room, rawLimit) {
+async function setRoomLimit(guild, channel, room, rawLimit, actorId = null) {
   const limit = Number(rawLimit);
   if (!Number.isInteger(limit) || limit < 0 || limit > 99) {
     return { ok: false, message: "Kişi limiti **0** (sınırsız) ile **99** arasında bir tam sayı olmalıdır." };
   }
 
   await channel.setUserLimit(limit);
+  if (!actorId || actorId === room.ownerId) {
+    updateUserPrefs(guild.id, room.ownerId, { userLimit: limit });
+  }
   await refreshRoomPanel(guild, channel.id);
   return {
     ok: true,
@@ -632,7 +703,7 @@ async function setRoomLimit(guild, channel, room, rawLimit) {
   };
 }
 
-async function setRoomBitrate(guild, channel, room, rawKbps) {
+async function setRoomBitrate(guild, channel, room, rawKbps, actorId = null) {
   const kbps = Number(rawKbps);
   const maxKbps = getMaxKbps(guild);
   if (!Number.isInteger(kbps) || kbps < 8) {
@@ -646,11 +717,14 @@ async function setRoomBitrate(guild, channel, room, rawKbps) {
   }
 
   await channel.setBitrate(kbps * 1000);
+  if (!actorId || actorId === room.ownerId) {
+    updateUserPrefs(guild.id, room.ownerId, { bitrate: kbps * 1000 });
+  }
   await refreshRoomPanel(guild, channel.id);
   return { ok: true, message: `📶 Ses kalitesi **${kbps} kbps** olarak ayarlandı.` };
 }
 
-async function permitMember(guild, channel, room, targetMember, mode = "toggle") {
+async function permitMember(guild, channel, room, targetMember, mode = "toggle", actorId = null) {
   if (!targetMember) return { ok: false, message: "Üye bulunamadı." };
   if (targetMember.id === room.ownerId) {
     return { ok: false, message: "Oda sahibinin zaten tam izni var." };
@@ -682,6 +756,12 @@ async function permitMember(guild, channel, room, targetMember, mode = "toggle")
   stored.permitted = [...permitted];
   stored.blocked = [...blocked];
   saveRooms(guild.id, rooms);
+  if (!actorId || actorId === stored.ownerId) {
+    updateUserPrefs(guild.id, stored.ownerId, {
+      permitted: stored.permitted,
+      blocked: stored.blocked,
+    });
+  }
   await refreshRoomPanel(guild, channel.id);
 
   return {
@@ -692,7 +772,7 @@ async function permitMember(guild, channel, room, targetMember, mode = "toggle")
   };
 }
 
-async function blockMember(guild, channel, room, targetMember, mode = "toggle") {
+async function blockMember(guild, channel, room, targetMember, mode = "toggle", actorId = null) {
   if (!targetMember) return { ok: false, message: "Üye bulunamadı." };
   if (isProtectedTarget(targetMember, guild, room)) {
     return { ok: false, message: "Bu kullanıcıyı engelleyemezsin (oda sahibi veya yetkili)." };
@@ -724,6 +804,12 @@ async function blockMember(guild, channel, room, targetMember, mode = "toggle") 
   stored.permitted = [...permitted];
   stored.blocked = [...blocked];
   saveRooms(guild.id, rooms);
+  if (!actorId || actorId === stored.ownerId) {
+    updateUserPrefs(guild.id, stored.ownerId, {
+      permitted: stored.permitted,
+      blocked: stored.blocked,
+    });
+  }
   await refreshRoomPanel(guild, channel.id);
 
   return {
@@ -834,6 +920,7 @@ function buildRoomInfoPayload(guild, member, channel, room) {
   const membersCount = channel.members ? [...channel.members.values()].filter((m) => !m.user?.bot).length : 0;
   const createdTs = Math.floor((room.createdAt || Date.now()) / 1000);
   const kbps = Math.round((channel.bitrate || 64000) / 1000);
+  const hasSavedPrefs = Boolean(getUserPrefs(guild.id, room.ownerId));
 
   const embed = new EmbedBuilder()
     .setColor("#2B2D31")
@@ -844,23 +931,35 @@ function buildRoomInfoPayload(guild, member, channel, room) {
       { name: "Doluluk", value: `${membersCount} / ${channel.userLimit || "∞"}`, inline: true },
       { name: "Ses Kalitesi", value: `${kbps} kbps`, inline: true },
       { name: "Oluşturulma", value: `<t:${createdTs}:R>`, inline: true },
+      { name: "Kayıtlı Ayar", value: hasSavedPrefs ? "Var *(sonraki odada otomatik uygulanır)*" : "Varsayılan", inline: true },
       { name: "İzin Verilenler", value: permittedList, inline: false },
       { name: "Engellenenler", value: blockedList, inline: false }
     )
     .setTimestamp();
 
-  const components = [];
+  const rowButtons = [];
   if (canManageRoom(member, guild, room)) {
-    components.push(
-      new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId(`jtc_del_${channel.id}`)
-          .setLabel("Odayı Sil")
-          .setEmoji("🗑️")
-          .setStyle(ButtonStyle.Danger)
-      )
+    rowButtons.push(
+      new ButtonBuilder()
+        .setCustomId(`jtc_del_${channel.id}`)
+        .setLabel("Odayı Sil")
+        .setEmoji("🗑️")
+        .setStyle(ButtonStyle.Danger)
     );
   }
+  if (member.id === room.ownerId) {
+    rowButtons.push(
+      new ButtonBuilder()
+        .setCustomId("jtc_reset_prefs")
+        .setLabel("Kayıtlı Ayarları Sıfırla")
+        .setEmoji("🔄")
+        .setStyle(ButtonStyle.Secondary)
+    );
+  }
+
+  const components = rowButtons.length
+    ? [new ActionRowBuilder().addComponents(rowButtons)]
+    : [];
 
   return { embeds: [embed], components, ephemeral: true };
 }
@@ -909,6 +1008,19 @@ async function createTempRoomForMember(guild, member, cfg) {
   let created = null;
 
   try {
+    const prefs = getUserPrefs(guildId, member.id);
+    const isLocked = Boolean(prefs?.locked);
+    const isHidden = Boolean(prefs?.hidden);
+    const roomName = prefs?.name
+      ? String(prefs.name).slice(0, 90)
+      : formatRoomName(cfg.nameTemplate, member);
+    const userLimit = Number.isInteger(prefs?.userLimit)
+      ? Math.max(0, Math.min(99, prefs.userLimit))
+      : (cfg.defaultLimit > 0 ? cfg.defaultLimit : 0);
+    const bitrate = Number.isInteger(prefs?.bitrate)
+      ? Math.max(8000, Math.min(prefs.bitrate, guild.maximumBitrate || 96000))
+      : undefined;
+
     const overwrites = category
       ? [...category.permissionOverwrites.cache.values()].map((ow) => ({
           id: ow.id,
@@ -917,6 +1029,17 @@ async function createTempRoomForMember(guild, member, cfg) {
           deny: ow.deny.bitfield,
         }))
       : [];
+
+    if (isLocked) {
+      patchOverwriteBits(overwrites, guild.id, OverwriteType.Role, {
+        deny: [PermissionsBitField.Flags.Connect],
+      });
+    }
+    if (isHidden) {
+      patchOverwriteBits(overwrites, guild.id, OverwriteType.Role, {
+        deny: [PermissionsBitField.Flags.ViewChannel],
+      });
+    }
 
     const kayitsizId = getKayitsizRoleId(guild);
     if (kayitsizId) {
@@ -927,6 +1050,44 @@ async function createTempRoomForMember(guild, member, cfg) {
       });
     }
 
+    const activePermitted = [];
+    const activeBlocked = [];
+
+    if (Array.isArray(prefs?.permitted)) {
+      for (const uid of prefs.permitted.slice(-MAX_SAVED_USERS)) {
+        if (!uid || uid === member.id) continue;
+        const target = guild.members.cache.get(uid) || await guild.members.fetch(uid).catch(() => null);
+        if (!target) continue;
+        activePermitted.push(uid);
+        upsertOverwrite(overwrites, {
+          id: uid,
+          type: OverwriteType.Member,
+          allow: [
+            PermissionsBitField.Flags.ViewChannel,
+            PermissionsBitField.Flags.Connect,
+            PermissionsBitField.Flags.Speak,
+          ],
+        });
+      }
+    }
+
+    if (Array.isArray(prefs?.blocked)) {
+      for (const uid of prefs.blocked.slice(-MAX_SAVED_USERS)) {
+        if (!uid || uid === member.id || activePermitted.includes(uid)) continue;
+        const target = guild.members.cache.get(uid) || await guild.members.fetch(uid).catch(() => null);
+        if (!target || isProtectedTarget(target, guild, { ownerId: member.id })) continue;
+        activeBlocked.push(uid);
+        upsertOverwrite(overwrites, {
+          id: uid,
+          type: OverwriteType.Member,
+          deny: isHidden
+            ? [PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.ViewChannel]
+            : [PermissionsBitField.Flags.Connect],
+        });
+      }
+    }
+
+    // Bot ve oda sahibi her zaman tam yetkiyle kalmalı (hiçbir kayıtlı ayar kilitleyemez)
     upsertOverwrite(overwrites, {
       id: guild.client.user.id,
       type: OverwriteType.Member,
@@ -957,14 +1118,17 @@ async function createTempRoomForMember(guild, member, cfg) {
       ],
     });
 
-    created = await guild.channels.create({
-      name: formatRoomName(cfg.nameTemplate, member),
+    const createOptions = {
+      name: roomName,
       type: ChannelType.GuildVoice,
       parent: category ? category.id : undefined,
-      userLimit: cfg.defaultLimit > 0 ? cfg.defaultLimit : undefined,
+      userLimit: userLimit > 0 ? userLimit : undefined,
       permissionOverwrites: overwrites,
       reason: `Özel oda: ${member.user.tag}`,
-    });
+    };
+    if (bitrate) createOptions.bitrate = bitrate;
+
+    created = await guild.channels.create(createOptions);
 
     markTransient(created.id);
 
@@ -972,10 +1136,10 @@ async function createTempRoomForMember(guild, member, cfg) {
     const roomData = {
       ownerId: member.id,
       createdAt: Date.now(),
-      locked: false,
-      hidden: false,
-      permitted: [],
-      blocked: [],
+      locked: isLocked,
+      hidden: isHidden,
+      permitted: activePermitted,
+      blocked: activeBlocked,
       renameTimestamps: [],
       panelMsgId: null,
     };
@@ -1002,9 +1166,12 @@ async function createTempRoomForMember(guild, member, cfg) {
 
     // Ses içi sohbete kontrol panelini gönder
     if (created.send) {
+      const greeting = prefs
+        ? `<@${member.id}> özel odan kayıtlı ayarlarınla hazır!`
+        : `<@${member.id}> özel odan hazır!`;
       const panelMsg = await created
         .send({
-          content: `<@${member.id}> özel odan hazır!`,
+          content: greeting,
           embeds: [buildControlPanelEmbed(guild, roomData, created)],
           components: buildControlPanelRows(),
         })
@@ -1151,7 +1318,7 @@ async function handleTempVoiceInteraction(interaction) {
         const found = getRoomByIdForInteraction(guild, chId, member);
         if (!found.ok) return interaction.reply({ content: found.message, ephemeral: true });
         const name = interaction.fields.getTextInputValue("jtc_name_input");
-        const res = await renameRoom(guild, found.channel, found.room, name);
+        const res = await renameRoom(guild, found.channel, found.room, name, member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
 
@@ -1160,7 +1327,7 @@ async function handleTempVoiceInteraction(interaction) {
         const found = getRoomByIdForInteraction(guild, chId, member);
         if (!found.ok) return interaction.reply({ content: found.message, ephemeral: true });
         const rawLimit = interaction.fields.getTextInputValue("jtc_limit_input").trim();
-        const res = await setRoomLimit(guild, found.channel, found.room, rawLimit);
+        const res = await setRoomLimit(guild, found.channel, found.room, rawLimit, member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       return;
@@ -1173,7 +1340,7 @@ async function handleTempVoiceInteraction(interaction) {
         const found = getRoomByIdForInteraction(guild, chId, member);
         if (!found.ok) return interaction.update({ content: found.message, components: [] });
         const target = await guild.members.fetch(interaction.values[0]).catch(() => null);
-        const res = await permitMember(guild, found.channel, found.room, target, "toggle");
+        const res = await permitMember(guild, found.channel, found.room, target, "toggle", member.id);
         return interaction.update({ content: res.message, components: [] });
       }
 
@@ -1182,7 +1349,7 @@ async function handleTempVoiceInteraction(interaction) {
         const found = getRoomByIdForInteraction(guild, chId, member);
         if (!found.ok) return interaction.update({ content: found.message, components: [] });
         const target = await guild.members.fetch(interaction.values[0]).catch(() => null);
-        const res = await blockMember(guild, found.channel, found.room, target, "toggle");
+        const res = await blockMember(guild, found.channel, found.room, target, "toggle", member.id);
         return interaction.update({ content: res.message, components: [] });
       }
       return;
@@ -1194,7 +1361,7 @@ async function handleTempVoiceInteraction(interaction) {
         const chId = customId.slice("jtc_sel_bitrate_".length);
         const found = getRoomByIdForInteraction(guild, chId, member);
         if (!found.ok) return interaction.update({ content: found.message, components: [] });
-        const res = await setRoomBitrate(guild, found.channel, found.room, interaction.values[0]);
+        const res = await setRoomBitrate(guild, found.channel, found.room, interaction.values[0], member.id);
         return interaction.update({ content: res.message, components: [] });
       }
 
@@ -1220,6 +1387,11 @@ async function handleTempVoiceInteraction(interaction) {
 
     // 4) Butonlar
     if (!interaction.isButton()) return;
+
+    if (customId === "jtc_reset_prefs") {
+      const res = resetUserPrefs(guild.id, member.id);
+      return interaction.reply({ content: res.message, ephemeral: true });
+    }
 
     if (customId.startsWith("jtc_del_")) {
       const chId = customId.slice("jtc_del_".length);
@@ -1291,12 +1463,12 @@ async function handleTempVoiceInteraction(interaction) {
     const { channel, room } = found;
 
     if (customId === "jtc_lock") {
-      const res = await setRoomLock(guild, channel, room, !room.locked);
+      const res = await setRoomLock(guild, channel, room, !room.locked, member.id);
       return interaction.reply({ content: res.message, ephemeral: true });
     }
 
     if (customId === "jtc_hide") {
-      const res = await setRoomHide(guild, channel, room, !room.hidden);
+      const res = await setRoomHide(guild, channel, room, !room.hidden, member.id);
       return interaction.reply({ content: res.message, ephemeral: true });
     }
 
@@ -1479,6 +1651,8 @@ module.exports = {
   getConfig,
   saveConfig,
   getRooms,
+  getUserPrefs,
+  resetUserPrefs,
   isTempVoiceChannel,
   formatRoomName,
   buildControlPanelEmbed,
