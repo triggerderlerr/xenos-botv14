@@ -55,17 +55,11 @@ module.exports = async (client, member, reason) => {
 
     if (!kayıtkanal) return;
 
-    const avatar = client.user.displayAvatarURL({ dynamic: true });
-    const username = client.user.username;
-
-    const rightarrow = await register.findWelcomeEmoji(member.guild, "arrow");
-    const verify = await register.findWelcomeEmoji(member.guild, "verify");
-
     const kurulus = Date.now() - member.user.createdTimestamp;
     const ayyy = moment.duration(kurulus).format("M");
-    let kontrol = ayyy < 1 ? `Şüpheli ❌` : `Güvenilir ✅`;
+    const kontrol = ayyy < 1 ? "Şüpheli" : "Güvenilir";
+    const tarih = moment.utc(member.user.createdAt).format("DD.MM.YYYY");
 
-    // Karşılama mesajı şablonu (web panelinden düzenlenebilir)
     const karsilama = db.get(`karsilama_${member.guild.id}`) || {};
     const T = (s) => String(s || "")
       .split("{member}").join(`<@${member.user.id}>`)
@@ -73,21 +67,22 @@ module.exports = async (client, member, reason) => {
       .split("{tag}").join(member.user.tag)
       .split("{sunucu}").join(member.guild.name)
       .split("{sayi}").join(member.guild.memberCount)
-      .split("{tarih}").join(moment.utc(member.user.createdAt).format('DD.MM.YY'))
+      .split("{tarih}").join(tarih)
       .split("{kontrol}").join(kontrol);
 
-    const defaultDesc =
-      "Merhaba {member}, Sunucuya **Hoşgeldin!**\n\n" +
-      "• Seninle Beraber **{sayi}** Kişiyiz.\n" +
-      "• Kayıt Olmak Için **Ses Teyit** Odalarından Birine Geçip Bekleyiniz.\n" +
-      "• Kayıt Tarihi: **{tarih}**\n" +
-      "• Bu Hesap **{kontrol}**\n" +
-      "• **Bol keyifli zaman geçirmeniz dileğiyle..**";
-
     const embed = new EmbedBuilder()
-      .setColor("Random")
-      .setAuthor({ name: `${username}`, iconURL: `${avatar}`, url: 'https://discord.gg/zGwFVQkX' })
-      .setDescription(karsilama.mesaj ? T(karsilama.mesaj) : T(defaultDesc))
+      .setColor("#2B2D31")
+      .setAuthor({ name: member.guild.name, iconURL: member.guild.iconURL({ dynamic: true }) || client.user.displayAvatarURL() })
+      .setDescription(
+        karsilama.mesaj
+          ? T(karsilama.mesaj)
+          : `<@${member.user.id}> sunucuya katıldı.\nKayıt için ses teyit odasına geçebilir veya yetkilileri bekleyebilirsin.`
+      )
+      .addFields(
+        { name: "Üye", value: `${member.guild.memberCount}`, inline: true },
+        { name: "Hesap Tarihi", value: tarih, inline: true },
+        { name: "Durum", value: kontrol, inline: true }
+      )
       .setTimestamp();
     if (karsilama.baslik) embed.setTitle(T(karsilama.baslik));
     if (karsilama.footer) embed.setFooter({ text: T(karsilama.footer) });

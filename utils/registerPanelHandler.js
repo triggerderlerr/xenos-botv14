@@ -59,32 +59,25 @@ async function welcomeRegister(interaction, member, cinsiyet) {
   stat.toplam++;
   db.set(`kayitstat_${guild.id}`, stat);
 
-  const sonsuz = await register.findWelcomeEmoji(guild, "infinity");
+  const fields = [
+    { name: "Kullanıcı", value: `<@${member.user.id}>`, inline: true },
+    { name: "İsim", value: setName, inline: true },
+    { name: "Alınan Rol", value: `<@&${kayıtsız}>`, inline: true },
+  ];
+  if (roleObj) fields.push({ name: "Verilen Rol", value: `<@&${roleObj.id}>`, inline: true });
 
   const embed = new EmbedBuilder()
-    .setColor("Random")
-    .setThumbnail(
-      cinsiyet === "kadın"
-        ? "https://cdn.discordapp.com/attachments/1188118049887367168/1242067305362358302/Custom-Icon-Design-Flatastic-7-Female.512.png?ex=664c7cd2&is=664b2b52&hm=0bf5486b1664455a5b285ca35804458763bd0b92b89d255b19c3d39b45589114&"
-        : cinsiyet === "üye"
-          ? "https://cdn.discordapp.com/attachments/1188118049887367168/1251222509811007568.webp?size=96&quality=lossless"
-          : "https://cdn.discordapp.com/attachments/1188118049887367168/1242065418621947975/male-symbol-blue-icon.png?ex=664c7b10&is=664b2990&hm=305860cea743814cda8dd232942cece77d54d5bd4008b21fef90bce43b77a98a&"
-    )
-    .setDescription(
-      `${sonsuz} ‍ **${guild.name}** ‍ ${sonsuz}\n\n` +
-      `• Kayıt edilen **kullanıcı**: <@${member.user.id}>\n` +
-      `• Kayıt işleminde **verilen isim**: ${setName}\n` +
-      `• Kayıt işleminde **alınan rol**: <@&${kayıtsız}>` +
-      (roleObj ? `\n• Kayıt işleminde **verilen rol**: <@&${roleObj.id}>` : "")
-    )
-    .setFooter({ text: `Teyit eden : ${interaction.user.tag}` })
+    .setColor("#2B2D31")
+    .setAuthor({ name: "Kayıt Tamamlandı", iconURL: guild.iconURL({ dynamic: true }) || undefined })
+    .addFields(fields)
+    .setFooter({ text: `Yetkili: ${interaction.user.tag}` })
     .setTimestamp();
   if (kayıtgif) embed.setImage(kayıtgif);
 
   if (kayıtkanal) guild.channels.cache.get(kayıtkanal)?.send({ embeds: [embed] }).catch(() => {});
 
-  const warnText = warnings.length ? `\n⚠️ ${warnings.join(" | ")}` : "";
-  return { message: `✅ <@${member.user.id}> **${setName}** olarak kaydedildi.${warnText}` };
+  const warnText = warnings.length ? `\nUyarı: ${warnings.join(" | ")}` : "";
+  return { message: `<@${member.user.id}> **${setName}** olarak kaydedildi.${warnText}` };
 }
 
 module.exports = (client) => {

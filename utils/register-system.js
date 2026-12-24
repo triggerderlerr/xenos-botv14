@@ -148,22 +148,20 @@ function valueLine(guild, key) {
 function buildPanelEmbed(guild) {
   const settings = DISPLAY
     .map(s => `**${s.label}:** ${valueLine(guild, s.key)}`)
-    .join("\n\n");
+    .join("\n");
 
-  const embed = new EmbedBuilder()
-    .setColor("#9B59B6")
-    .setTitle(`${guild.name} • Kayıt Sistemi Paneli`)
+  return new EmbedBuilder()
+    .setColor("#2B2D31")
+    .setTitle(`${guild.name} — Kayıt Paneli`)
     .setDescription(
-      `**Durum:** ${isInstalled(guild.id) ? "✅ **Kurulu**" : "❌ **Kurulu değil**"}\n\n${settings}`
+      `**Durum:** ${isInstalled(guild.id) ? "Kurulu" : "Kurulu değil"}\n\n${settings}`
     )
     .setFooter({
       text: isInstalled(guild.id)
-        ? "Değişiklikler kayıt işlemine anında yansır • Kur'a basarak yeniden kurarsın"
-        : "Önce bir rol/kanal seç, sonra Kur butonuyla sistemi devreye al"
+        ? "Değişiklikler anında yansır."
+        : "Rol ve kanalları seçtikten sonra Kur butonuna bas."
     })
     .setTimestamp();
-
-  return embed;
 }
 
 function buildAltyapiEmbed(guild) {
@@ -172,9 +170,7 @@ function buildAltyapiEmbed(guild) {
 
   let desc;
   if (!record) {
-    desc =
-      "❌ **Sistem henüz kurulmamış.**\n\n" +
-      "Aşağıdaki **✅ Kur** butonuyla altyapıyı oluşturabilirsin. Kurulum öncesince `Ayarlar` sayfasındaki roller/kanal seçimleri dikkate alınır.";
+    desc = "Sistem henüz kurulmamış. **Kur** butonuyla altyapıyı oluşturabilirsin.";
   } else {
     const roleNames = (record.createdRoles || [])
       .map(id => guild.roles.cache.get(id)?.name)
@@ -184,25 +180,23 @@ function buildAltyapiEmbed(guild) {
       .filter(Boolean);
 
     desc =
-      `**Durum:** ✅ **Kurulu**\n\n` +
-      `🔒 **Kayıtsız rolü:** <@&${record.kayitsizRoleId}>\n` +
-      `🛠 **Oluşturulan roller:** ${roleNames.length ? roleNames.map(n => `\`${n}\``).join(", ") : "Yeni rol oluşturulmadı (mevcutlar kullanıldı)"}\n` +
-      `🧱 **Oluşturulan kanallar:** ${channelNames.length ? channelNames.map(n => `\`${n}\``).join(", ") : "Yeni kanal oluşturulmadı (mevcutlar kullanıldı)"}\n` +
-      `🔇 **Gizlenen kanal:** ${record.restricted?.length || 0} adet`;
+      `**Durum:** Kurulu\n` +
+      `**Kayıtsız rolü:** <@&${record.kayitsizRoleId}>\n` +
+      `**Oluşturulan roller:** ${roleNames.length ? roleNames.map(n => `\`${n}\``).join(", ") : "Mevcutlar kullanıldı"}\n` +
+      `**Oluşturulan kanallar:** ${channelNames.length ? channelNames.map(n => `\`${n}\``).join(", ") : "Mevcutlar kullanıldı"}\n` +
+      `**Gizlenen kanal:** ${record.restricted?.length || 0}`;
   }
 
   const stat = db.get(`kayitstat_${guildId}`) || {};
-  if (stat.toplam) {
-    desc += `\n\n📊 **Toplam kayıt:** ${stat.toplam} (👦 Erkek: ${stat.erkek || 0} • 👧 Kadın: ${stat.kadın || 0} • 👥 Üye: ${stat.üye || 0})`;
-  } else {
-    desc += `\n\n📊 Henüz kayıt yapılmadı.`;
-  }
+  const statText = stat.toplam
+    ? `${stat.toplam} toplam • Erkek: ${stat.erkek || 0} • Kadın: ${stat.kadın || 0} • Üye: ${stat.üye || 0}`
+    : "Henüz kayıt yok.";
 
   return new EmbedBuilder()
-    .setColor("#2ECC71")
-    .setTitle(`${guild.name} • Kurulum Durumu`)
+    .setColor("#2B2D31")
+    .setTitle(`${guild.name} — Altyapı`)
     .setDescription(desc)
-    .setFooter({ text: "Kur ve Kaldır butonlarıyla altyapıyı yönetebilirsin." })
+    .addFields({ name: "İstatistik", value: statText })
     .setTimestamp();
 }
 
@@ -213,29 +207,29 @@ function buildPageEmbed(guild, page) {
 function navRow(page) {
   const indicator = new ButtonBuilder()
     .setCustomId(BTN.sayfa)
-    .setLabel(`Sayfa ${page}/${Object.keys(PAGES).length}`)
+    .setLabel(`${page} / ${Object.keys(PAGES).length}`)
     .setStyle(ButtonStyle.Secondary)
     .setDisabled(true);
 
   if (page === PAGES.ALTYAPI) {
     return new ActionRowBuilder().addComponents(
-      makeButton(BTN.geri, "Geri", ButtonStyle.Primary, "◀️"),
+      makeButton(BTN.geri, "Geri", ButtonStyle.Secondary),
       indicator
     );
   }
   return new ActionRowBuilder().addComponents(
     indicator,
-    makeButton(BTN.ileri, "İleri", ButtonStyle.Primary, "▶️")
+    makeButton(BTN.ileri, "İleri", ButtonStyle.Secondary)
   );
 }
 
 function pageRows(page) {
   if (page === PAGES.ALTYAPI) {
     const actions = new ActionRowBuilder().addComponents(
-      makeButton(BTN.kur, "Kur", ButtonStyle.Success, "✅"),
-      makeButton(BTN.kaldir, "Kaldır", ButtonStyle.Danger, "❌"),
-      makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Danger, "🧹"),
-      makeButton(BTN.yenile, "Yenile", ButtonStyle.Primary, "🔄")
+      makeButton(BTN.kur, "Kur", ButtonStyle.Success),
+      makeButton(BTN.kaldir, "Kaldır", ButtonStyle.Danger),
+      makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Secondary),
+      makeButton(BTN.yenile, "Yenile", ButtonStyle.Secondary)
     );
     return [actions, navRow(PAGES.ALTYAPI)];
   }
@@ -248,32 +242,33 @@ function renderPage(guild, page) {
 }
 
 function makeButton(id, label, style, emoji) {
-  return new ButtonBuilder()
+  const btn = new ButtonBuilder()
     .setCustomId(id)
     .setLabel(label)
-    .setStyle(style)
-    .setEmoji(emoji);
+    .setStyle(style);
+  if (emoji) btn.setEmoji(emoji);
+  return btn;
 }
 
 function mainRows() {
   const row1 = new ActionRowBuilder().addComponents(
-    makeButton(BTN.erkek, "Erkek", ButtonStyle.Primary, "🧍"),
-    makeButton(BTN.kadin, "Kadın", ButtonStyle.Primary, "👩"),
-    makeButton(BTN.otorol, "Kayıtsız", ButtonStyle.Secondary, "🚻"),
-    makeButton(BTN.yetkili, "Yetkili", ButtonStyle.Secondary, "🛡️")
+    makeButton(BTN.erkek, "Erkek", ButtonStyle.Secondary),
+    makeButton(BTN.kadin, "Kadın", ButtonStyle.Secondary),
+    makeButton(BTN.otorol, "Kayıtsız", ButtonStyle.Secondary),
+    makeButton(BTN.yetkili, "Yetkili", ButtonStyle.Secondary)
   );
 
   const row2 = new ActionRowBuilder().addComponents(
-    makeButton(BTN.kanal, "Kanal", ButtonStyle.Secondary, "📝"),
-    makeButton(BTN.gif, "Gif", ButtonStyle.Secondary, "🖼️"),
-    makeButton(BTN.sayfa, "Sayfa", ButtonStyle.Secondary, "📄")
+    makeButton(BTN.kanal, "Kanal", ButtonStyle.Secondary),
+    makeButton(BTN.gif, "GIF", ButtonStyle.Secondary),
+    makeButton(BTN.sayfa, "Sayfa", ButtonStyle.Secondary)
   );
 
   const row3 = new ActionRowBuilder().addComponents(
-    makeButton(BTN.kur, "Kur", ButtonStyle.Success, "✅"),
-    makeButton(BTN.kaldir, "Kaldır", ButtonStyle.Danger, "❌"),
-    makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Danger, "🧹"),
-    makeButton(BTN.yenile, "Yenile", ButtonStyle.Primary, "🔄")
+    makeButton(BTN.kur, "Kur", ButtonStyle.Success),
+    makeButton(BTN.kaldir, "Kaldır", ButtonStyle.Danger),
+    makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Secondary),
+    makeButton(BTN.yenile, "Yenile", ButtonStyle.Secondary)
   );
 
   return [row1, row2, row3];
@@ -283,7 +278,7 @@ function roleSelectRow(field) {
   return new ActionRowBuilder().addComponents(
     new RoleSelectMenuBuilder()
       .setCustomId(`kayit_sel_${field}`)
-      .setPlaceholder(`${roleLabels[field]} seç...`)
+      .setPlaceholder(`${roleLabels[field]} seç`)
       .setMinValues(1)
       .setMaxValues(1)
   );
@@ -293,7 +288,7 @@ function channelSelectRow() {
   return new ActionRowBuilder().addComponents(
     new ChannelSelectMenuBuilder()
       .setCustomId("kayit_sel_kayitkanal")
-      .setPlaceholder("Kayıt kanalını seç...")
+      .setPlaceholder("Kayıt kanalını seç")
       .setChannelTypes([ChannelType.GuildText])
       .setMinValues(1)
       .setMaxValues(1)
@@ -303,7 +298,7 @@ function channelSelectRow() {
 // Seçici açıldığında altına iptal/geri dönme satırı eklenir
 function cancelRow() {
   return new ActionRowBuilder().addComponents(
-    makeButton(BTN.cancel, "Geri Dön", ButtonStyle.Secondary, "◀️")
+    makeButton(BTN.cancel, "Geri Dön", ButtonStyle.Secondary)
   );
 }
 
@@ -314,15 +309,15 @@ function selectStageRows(selectRow) {
 function gifModal() {
   return new ModalBuilder()
     .setCustomId("kayit_gif_modal")
-    .setTitle("Kayıt Gif Linki")
+    .setTitle("Kayıt Görseli")
     .addComponents(
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId("kayit_gif_url")
-          .setLabel("Gif / görsel linki")
+          .setLabel("Görsel veya GIF bağlantısı")
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
-          .setPlaceholder("https://i.imgur.com/abc.gif")
+          .setPlaceholder("https://example.com/banner.gif")
       )
     );
 }
@@ -336,35 +331,30 @@ function welcomeButtons(memberId, guildId) {
     buttons.push(new ButtonBuilder()
       .setCustomId(`kayit_wlc_erkek_${memberId}`)
       .setLabel("Erkek")
-      .setStyle(ButtonStyle.Primary)
-      .setEmoji("🧍"));
+      .setStyle(ButtonStyle.Primary));
   }
   if (types.kadın) {
     buttons.push(new ButtonBuilder()
       .setCustomId(`kayit_wlc_kadin_${memberId}`)
       .setLabel("Kız")
-      .setStyle(ButtonStyle.Danger)
-      .setEmoji("👩"));
+      .setStyle(ButtonStyle.Primary));
   }
   if (types.üye) {
     buttons.push(new ButtonBuilder()
       .setCustomId(`kayit_wlc_uye_${memberId}`)
       .setLabel("Üye")
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji("👤"));
+      .setStyle(ButtonStyle.Primary));
   }
 
   buttons.push(
     new ButtonBuilder()
       .setCustomId(`kayit_wlc_at_${memberId}`)
       .setLabel("At")
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji("⚔️"),
+      .setStyle(ButtonStyle.Secondary),
     new ButtonBuilder()
       .setCustomId(`kayit_wlc_yasakla_${memberId}`)
       .setLabel("Yasakla")
       .setStyle(ButtonStyle.Danger)
-      .setEmoji("🔨")
   );
 
   return new ActionRowBuilder().addComponents(buttons);
@@ -380,7 +370,7 @@ function welcomeNameModal(cinsiyet, memberId) {
       new ActionRowBuilder().addComponents(
         new TextInputBuilder()
           .setCustomId("kayit_name_input")
-          .setLabel("Kayıt ismi")
+          .setLabel("İsim")
           .setStyle(TextInputStyle.Short)
           .setRequired(true)
           .setPlaceholder("Örn. Ege")
