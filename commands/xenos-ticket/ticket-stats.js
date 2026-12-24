@@ -1,6 +1,5 @@
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
 const db = require("croxydb");
-const cron = require('node-cron'); // node-cron kütüphanesini ekliyoruz
 
 module.exports = {
   name: "destek-stats",
@@ -156,15 +155,7 @@ module.exports = {
           .setDisabled(true)
       );
 
-      interaction.editReply({ components: [disabledRow] });
-    });
-
-    // Haftalık sıfırlama işlemi
-    cron.schedule('0 0 * * 0', () => { // Her Pazar günü gece 12'de sıfırlama işlemi yapılacak
-      members.forEach((member) => {
-        db.delete(`handledTickets_${member.id}`);
-      });
-      console.log("Ticket istatistikleri sıfırlandı.");
+      interaction.editReply({ components: [disabledRow] }).catch(() => {});
     });
   },
 };
