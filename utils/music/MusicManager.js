@@ -359,25 +359,41 @@ class MusicManager {
   }
 
   killFfmpeg(queue) {
+    if (queue?.ytdlpProc) {
+      try { queue.ytdlpProc.kill('SIGKILL'); } catch (_) {}
+      queue.ytdlpProc = null;
+    }
     if (queue?.ffmpegProc) {
       try { queue.ffmpegProc.kill('SIGKILL'); } catch (_) {}
       queue.ffmpegProc = null;
     }
   }
 
-  // FFmpeg ile doğrudan Discord için OggOpus stream üretimi (Saf Opus, CPU dostu, sıfır gecikme!)
-  createStreamFromUrl(directAudioUrl) {
-    const isHls = /\.m3u8(\?|$)/i.test(directAudioUrl);
-    const ffArgs = isHls
-      ? []
-      : ['-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5'];
-
-    if (process.env.YTDLP_PROXY && /googlevideo\.com/i.test(directAudioUrl)) {
-      ffArgs.push('-http_proxy', process.env.YTDLP_PROXY);
+  // yt-dlp -o - | ffmpeg -i pipe:0 -> OggOpus
+  // (yt-dlp handles cookies, User-Agent, HLS .m3u8, signatures & retries natively)
+  createPipedStream(targetUrl) {
+    const ffmpegPath = this.getFfmpegPath();
+    const ytdlpArgs = [
+      targetUrl,
+      '-f', 'ba/b',
+      '--no-playlist',
+      '--no-warnings',
+      '--no-part',
+      '--quiet',
+      '-o', '-',
+      ...this.getCommonArgs()
+    ];
+    if (ffmpegPath && ffmpegPath !== 'ffmpeg') {
+      ytdlpArgs.push('--ffmpeg-location', ffmpegPath);
     }
 
-    ffArgs.push(
-      '-i', directAudioUrl,
+    const ytdlpProc = spawn(this.binaryPath, ytdlpArgs, {
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+
+    const ffArgs = [
+      '-loglevel', 'error',
+      '-i', 'pipe:0',
       '-vn',
       '-c:a', 'libopus',
       '-b:a', '128k',
@@ -385,21 +401,37 @@ class MusicManager {
       '-ac', '2',
       '-f', 'ogg',
       'pipe:1'
-    );
+    ];
 
-    const ffmpegProc = spawn(this.getFfmpegPath(), ffArgs, {
-      stdio: ['ignore', 'pipe', 'pipe']
+    const ffmpegProc = spawn(ffmpegPath, ffArgs, {
+      stdio: ['pipe', 'pipe', 'pipe']
     });
 
-    ffmpegProc.stderr.on('data', chunk => {
-      const line = chunk.toString();
-      if (/error|failed|invalid|403|404|tls|forbidden|unable|corrupt/i.test(line)) {
-        console.error('[FFMPEG Error Details]', line.trim().slice(0, 300));
+    let ytdlpErr = '';
+    let ffmpegErr = '';
+    ytdlpProc.stderr.on('data', chunk => { ytdlpErr += chunk.toString(); });
+    ffmpegProc.stderr.on('data', chunk => { ffmpegErr += chunk.toString(); });
+
+    ytdlpProc.stdout.pipe(ffmpegProc.stdin);
+    ffmpegProc.stdin.on('error', () => {});
+
+    ytdlpProc.on('error', err => console.error('[YT-DLP Process Error]', err.message));
+    ffmpegProc.on('error', err => console.error('[FFMPEG Process Error]', err.message));
+
+    ytdlpProc.on('close', code => {
+      if (code && code !== 0) {
+        console.error(`[YT-DLP Exit ${code}]`, ytdlpErr.trim().slice(0, 300));
+      }
+      try { ffmpegProc.stdin.end(); } catch (_) {}
+    });
+
+    ffmpegProc.on('close', code => {
+      if (code && code !== 0 && ffmpegErr.trim()) {
+        console.error(`[FFMPEG Exit ${code}]`, ffmpegErr.trim().slice(0, 300));
       }
     });
 
-    ffmpegProc.on('error', err => console.error('[FFMPEG Process Error]', err.message));
-    return { stream: ffmpegProc.stdout, process: ffmpegProc };
+    return { stream: ffmpegProc.stdout, ytdlpProc, ffmpegProc };
   }
 
   // Şimdi Çalıyor Embed'ini Üretir
@@ -537,6 +569,7 @@ class MusicManager {
         loop: false,
         nowPlayingMsg: null,
         isShowingQueue: false,
+        ytdlpProc: null,
         ffmpegProc: null
       };
 
@@ -669,27 +702,13 @@ class MusicManager {
         throw new Error('Ses sunucusuna bağlanılamadı (UDP zaman aşımı).');
       }
 
-      // 2. ADIM: Ses URL'sini al (YouTube engellerse SoundCloud alternatifine geç)
-      let directAudioUrl;
-      try {
-        directAudioUrl = await this.getDirectAudioUrl(song.url);
-      } catch (streamErr) {
-        if (/sign in|not a bot|cookies|429|403/i.test(streamErr.message) && /youtube\.com|youtu\.be/i.test(song.url)) {
-          console.log(`[MUSIC] YouTube akışı engellendi, SoundCloud yedeği aranıyor: "${song.title}"`);
-          const alt = await this.findSoundCloudAlternative(song.title);
-          if (!alt) throw streamErr;
-          song.url = alt.url;
-          song.uploader = alt.uploader || song.uploader;
-          song.thumbnail = alt.thumbnail || song.thumbnail;
-          directAudioUrl = await this.getDirectAudioUrl(alt.url);
-        } else {
-          throw streamErr;
-        }
-      }
+      // 2. ADIM: yt-dlp -o - | ffmpeg -i pipe:0 ile doğrudan OggOpus akışı başlat
+      await this.initPromise;
+      console.log(`[MUSIC] Akış başlatılıyor [${guildId}]: ${song.url}`);
 
-      // 3. ADIM: Önceki FFmpeg sürecini temizle, yeni OggOpus akışı oluştur ve player'a ver
       this.killFfmpeg(queue);
-      const { stream, process: ffmpegProc } = this.createStreamFromUrl(directAudioUrl);
+      const { stream, ytdlpProc, ffmpegProc } = this.createPipedStream(song.url);
+      queue.ytdlpProc = ytdlpProc;
       queue.ffmpegProc = ffmpegProc;
 
       const resource = createAudioResource(stream, {
