@@ -2,7 +2,6 @@
 const Discord = require("discord.js");
 const { createCanvas, loadImage } = require('canvas');
 const GIFEncoder = require('gifencoder');
-const path = require('path');
 const axios = require('axios');
 
 const coord1 = [-25, -33, -42, -14];
