@@ -5,6 +5,7 @@ const {
   ButtonStyle,
   ActionRowBuilder,
 } = require("discord.js");
+const axios = require("axios");
 const db = require("croxydb");
 const config = require("../../utils/constants/config.json");
 
@@ -124,14 +125,19 @@ module.exports = {
         "#2ECC71"
       );
 
-      // Sunucu ikonu verilmişse ayarla (PNG/JPG/WEBP/GIF)
+      // Sunucu ikonu verilmişse görseli indirip base64 data URI olarak ayarla
+      // (discord.js 14.11'de imzalı CDN URL'leri doğrudan setIcon'da hata verebiliyor)
       if (iconAttachment) {
         try {
-          await guild.setIcon(iconAttachment.url);
+          const resp = await axios.get(iconAttachment.url, { responseType: "arraybuffer", timeout: 15000 });
+          const rawMime = String(resp.headers["content-type"] || iconAttachment.contentType || "image/png").split(";")[0].trim().toLowerCase();
+          const mime = rawMime.startsWith("image/") ? rawMime : "image/png";
+          const dataUri = `data:${mime};base64,${Buffer.from(resp.data).toString("base64")}`;
+          await guild.setIcon(dataUri);
           roleNotes.push("• Sunucu ikonu güncellendi");
         } catch (err) {
-          console.warn("[create-server] setIcon:", err.message);
-          roleNotes.push("• Sunucu ikonu ayarlanamadı (ManageGuild yetkisi veya görsel boyutunu kontrol edin)");
+          console.error("[create-server] setIcon failed:", err);
+          roleNotes.push(`• Sunucu ikonu ayarlanamadı: ${err.message}`);
         }
       }
 
