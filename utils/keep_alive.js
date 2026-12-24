@@ -42,11 +42,14 @@ const json = (res, code, data) => {
   res.end(JSON.stringify(data));
 };
 
-const tokenAuth = (req) => {
-  const header = req.headers["x-panel-token"];
-  const url = new URL(req.url, "http://localhost");
-  return header === PANEL_TOKEN || url.searchParams.get("token") === PANEL_TOKEN;
+const safeEqualStr = (a, b) => {
+  const ab = Buffer.from(String(a || ""), "utf8");
+  const bb = Buffer.from(String(b || ""), "utf8");
+  if (ab.length !== bb.length || ab.length === 0) return false;
+  return crypto.timingSafeEqual(ab, bb);
 };
+
+const tokenAuth = (req) => safeEqualStr(req.headers["x-panel-token"], PANEL_TOKEN);
 
 // Bir kullanıcının sunucuyu yönetebilmesi için yeterli izni var mı?
 const canManage = (permissions) => {
@@ -55,9 +58,19 @@ const canManage = (permissions) => {
     ((p & PERM_MANAGE_ROLES) === PERM_MANAGE_ROLES && (p & PERM_MANAGE_CHANNELS) === PERM_MANAGE_CHANNELS);
 };
 
+const isHttps = (req) =>
+  String(req?.headers?.["x-forwarded-proto"] || "").toLowerCase() === "https" ||
+  String(process.env.WEB_REDIRECT || "").startsWith("https://");
+
 const getSid = (req) => (req.headers.cookie || "").match(/xenos_sid=([^;]+)/)?.[1] || null;
-const setSessCookie = (res, sid) => res.writeHead(302, { Location: "/", "Set-Cookie": `xenos_sid=${sid}; Path=/; HttpOnly; SameSite=Lax` }).end();
-const clearSessCookie = (res) => res.writeHead(302, { Location: "/", "Set-Cookie": "xenos_sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" }).end();
+const setSessCookie = (res, sid, req) => {
+  const secure = isHttps(req) ? "; Secure" : "";
+  return res.writeHead(302, { Location: "/", "Set-Cookie": `xenos_sid=${sid}; Path=/; HttpOnly; SameSite=Lax${secure}` }).end();
+};
+const clearSessCookie = (res, req) => {
+  const secure = isHttps(req) ? "; Secure" : "";
+  return res.writeHead(302, { Location: "/", "Set-Cookie": `xenos_sid=; Path=/; HttpOnly; SameSite=Lax${secure}; Max-Age=0` }).end();
+};
 
 const discordFetch = async (path, token) => {
   const res = await fetch("https://discord.com/api/v10" + path, { headers: { Authorization: "Bearer " + token } });
@@ -386,7 +399,7 @@ const server = http.createServer(async (req, res) => {
         const sess = { user, guilds, token: t.access_token };
         sessions.set(nsid, sess);
         db.set("webpanel_session_" + nsid, sess);
-        return setSessCookie(res, nsid);
+        return setSessCookie(res, nsid, req);
       } catch (e) {
         const err = encodeURIComponent(e.message || "Bilinmeyen hata");
         res.writeHead(302, { Location: "/?auth=error&msg=" + err });
@@ -400,7 +413,7 @@ const server = http.createServer(async (req, res) => {
         sessions.delete(sid);
         db.delete("webpanel_session_" + sid);
       }
-      return clearSessCookie(res);
+      return clearSessCookie(res, req);
     }
 
     // ---------- API ----------
@@ -485,7 +498,7 @@ server.listen(PORT, () => {
     console.log(`[WEB PANEL] Discord girişi aktif ✓  •  Redirect URI: ${process.env.WEB_REDIRECT || `http://localhost:${PORT}/callback`}`);
   } else {
     console.log(`[WEB PANEL] Discord girişi için .env'e CLIENT_ID ve CLIENT_SECRET ekle`);
-    console.log(`[WEB PANEL] Şu anki erişim kodu (token): ${PANEL_TOKEN}`);
+    console.log(`[WEB PANEL] Token girişi aktif (${process.env.WEB_PANEL_TOKEN ? "WEB_PANEL_TOKEN env" : "croxydb webpanel_token"})`);
   }
 });
 
