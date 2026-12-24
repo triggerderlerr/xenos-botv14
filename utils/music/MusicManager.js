@@ -243,14 +243,16 @@ class MusicManager {
       }
     }
 
-    // 3. Durum: Şarkı Adı Yazılmışsa (Önce SoundCloud, gerekirse YouTube)
+    // 3. Durum: Şarkı Adı Yazılmışsa (Çerez varsa önce YouTube, yoksa önce SoundCloud)
+    const primary = this.getCookiePath() ? `ytsearch1:${target}` : `scsearch1:${target}`;
+    const secondary = this.getCookiePath() ? `scsearch1:${target}` : `ytsearch1:${target}`;
     try {
-      return await this.fetchMetadata(`scsearch1:${target}`, false);
-    } catch (scErr) {
+      return await this.fetchMetadata(primary, false);
+    } catch (firstErr) {
       try {
-        return await this.fetchMetadata(`ytsearch1:${target}`, false);
+        return await this.fetchMetadata(secondary, false);
       } catch (_) {
-        throw new Error(`Şarkı bulunamadı: ${scErr.message}`);
+        throw new Error(`Şarkı bulunamadı: ${firstErr.message}`);
       }
     }
   }
