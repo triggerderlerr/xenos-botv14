@@ -1,36 +1,31 @@
-const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { EmbedBuilder, PermissionsBitField } = require("discord.js");
 const db = require("croxydb");
-const cron = require('node-cron'); // node-cron kütüphanesini ekliyoruz
 
 module.exports = {
-  name: "destek-sıfırla",
+  name: "destek-stat-sıfırla",
   description: "Tüm ticket istatistiklerini sıfırlar.",
   type: 1,
   options: [],
 
   run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
+      return interaction.reply({
+        content: "Bu komutu kullanabilmek için `Yönetici` yetkisine sahip olmanız gerekiyor.",
+        ephemeral: true,
+      });
+    }
+
     const members = interaction.guild.members.cache;
-
-    // Ticket istatistiklerini sıfırlama
-    members.forEach((member) => {
+    for (const member of members.values()) {
       db.delete(`handledTickets_${member.id}`);
-    });
+    }
 
-    // Komutun başarıyla çalıştığını bildiren mesaj
     const embed = new EmbedBuilder()
       .setColor("#ff0000")
       .setTitle("Destek İstatistikleri Sıfırlandı")
       .setDescription("Tüm ticket istatistikleri başarıyla sıfırlandı.")
       .setTimestamp();
 
-    await interaction.reply({ embeds: [embed] });
-
-    // Haftalık sıfırlama işlemi
-    cron.schedule('0 0 * * 0', () => { // Her Pazar günü gece 12'de sıfırlama işlemi yapılacak
-      members.forEach((member) => {
-        db.delete(`handledTickets_${member.id}`);
-      });
-      console.log("Ticket istatistikleri sıfırlandı.");
-    });
+    return interaction.reply({ embeds: [embed] });
   },
 };
