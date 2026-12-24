@@ -122,7 +122,12 @@ const loadEvents = () => {
   // Müzik buton etkileşimleri
   require('./utils/music/musicButtonHandler')(client);
 
-  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik yüklendi (${Date.now() - startedAt}ms)`);
+  // Çekiliş buton ve zamanlayıcı sistemi
+  const giveaway = require('./utils/helpers/giveaway');
+  giveaway.registerGiveawayHandler(client);
+  client.once('ready', () => giveaway.startScheduler(client));
+
+  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik/çekiliş yüklendi (${Date.now() - startedAt}ms)`);
 };
 
 loadEvents();
