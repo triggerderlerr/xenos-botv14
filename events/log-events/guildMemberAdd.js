@@ -23,7 +23,9 @@ module.exports = async (client, member, reason) => {
   // Otorol: kayıt kanalı ayarlı olmasa da yeni gelen üyelere (botlar hariç) verilir
   const otorolId = db.get(`otorol_${member.guild.id}`);
   if (otorolId && !member.user?.bot && !member.roles.cache.has(otorolId)) {
-    member.roles.add(otorolId).catch(() => {});
+    member.roles.add(otorolId)
+      .then(() => console.log(`[OTOROL] ${member.guild.name} | ${member.user.tag} -> ${otorolId} verildi`))
+      .catch((err) => console.error(`[OTOROL ERROR] ${member.guild.name} | ${member.user.tag} -> ${otorolId}:`, err.message));
   }
 
   if (kayıtknl) {
