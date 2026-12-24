@@ -142,11 +142,14 @@ const setPage = (guildId, page) => {
 
 function valueLine(guild, key) {
   const value = db.get(`${key}_${guild.id}`);
-  if (!value) return "`Ayarlanmamış ❌`";
-  if (key === "kayitkanal") return `<#${value}>`;
-  if (key === "kayıtgif") return `[Link](${value})`;
+  if (!value) return "—";
+  if (key === "kayitkanal") {
+    const ch = guild.channels.cache.get(value);
+    return ch ? `<#${ch.id}>` : "`Silinmiş`";
+  }
+  if (key === "kayıtgif") return `[Görsel](${value})`;
   const role = guild.roles.cache.get(value);
-  return role ? `<@&${role.id}>` : "`Geçersiz ID ❌`";
+  return role ? `<@&${role.id}>` : "`Silinmiş`";
 }
 
 function buildPanelEmbed(guild) {
@@ -154,95 +157,35 @@ function buildPanelEmbed(guild) {
     .map(s => `**${s.label}:** ${valueLine(guild, s.key)}`)
     .join("\n");
 
+  const stat = db.get(`kayitstat_${guild.id}`) || {};
+  const statText = stat.toplam
+    ? `${stat.toplam} toplam • Erkek: ${stat.erkek || 0} • Kadın: ${stat.kadın || 0} • Üye: ${stat.üye || 0}`
+    : "Henüz kayıt yok";
+
   return new EmbedBuilder()
     .setColor("#2B2D31")
     .setTitle(`${guild.name} — Kayıt Paneli`)
     .setDescription(
       `**Durum:** ${isInstalled(guild.id) ? "Kurulu" : "Kurulu değil"}\n\n${settings}`
     )
-    .setFooter({
-      text: isInstalled(guild.id)
-        ? "Değişiklikler anında yansır."
-        : "Rol ve kanalları seçtikten sonra Kur butonuna bas."
-    })
-    .setTimestamp();
-}
-
-function buildAltyapiEmbed(guild) {
-  const guildId = guild.id;
-  const record = db.get(RECORD_KEY(guildId));
-
-  let desc;
-  if (!record) {
-    desc = "Sistem henüz kurulmamış. **Kur** butonuyla altyapıyı oluşturabilirsin.";
-  } else {
-    const roleNames = (record.createdRoles || [])
-      .map(id => guild.roles.cache.get(id)?.name)
-      .filter(Boolean);
-    const channelNames = (record.createdChannels || [])
-      .map(id => guild.channels.cache.get(id)?.name)
-      .filter(Boolean);
-
-    desc =
-      `**Durum:** Kurulu\n` +
-      `**Kayıtsız rolü:** <@&${record.kayitsizRoleId}>\n` +
-      `**Oluşturulan roller:** ${roleNames.length ? roleNames.map(n => `\`${n}\``).join(", ") : "Mevcutlar kullanıldı"}\n` +
-      `**Oluşturulan kanallar:** ${channelNames.length ? channelNames.map(n => `\`${n}\``).join(", ") : "Mevcutlar kullanıldı"}\n` +
-      `**Gizlenen kanal:** ${record.restricted?.length || 0}`;
-  }
-
-  const stat = db.get(`kayitstat_${guildId}`) || {};
-  const statText = stat.toplam
-    ? `${stat.toplam} toplam • Erkek: ${stat.erkek || 0} • Kadın: ${stat.kadın || 0} • Üye: ${stat.üye || 0}`
-    : "Henüz kayıt yok.";
-
-  return new EmbedBuilder()
-    .setColor("#2B2D31")
-    .setTitle(`${guild.name} — Altyapı`)
-    .setDescription(desc)
     .addFields({ name: "İstatistik", value: statText })
     .setTimestamp();
 }
 
-function buildPageEmbed(guild, page) {
-  return page === PAGES.ALTYAPI ? buildAltyapiEmbed(guild) : buildPanelEmbed(guild);
+function buildAltyapiEmbed(guild) {
+  return buildPanelEmbed(guild);
 }
 
-function navRow(page) {
-  const indicator = new ButtonBuilder()
-    .setCustomId(BTN.sayfa)
-    .setLabel(`${page} / ${Object.keys(PAGES).length}`)
-    .setStyle(ButtonStyle.Secondary)
-    .setDisabled(true);
-
-  if (page === PAGES.ALTYAPI) {
-    return new ActionRowBuilder().addComponents(
-      makeButton(BTN.geri, "Geri", ButtonStyle.Secondary),
-      indicator
-    );
-  }
-  return new ActionRowBuilder().addComponents(
-    indicator,
-    makeButton(BTN.ileri, "İleri", ButtonStyle.Secondary)
-  );
+function buildPageEmbed(guild) {
+  return buildPanelEmbed(guild);
 }
 
-function pageRows(page) {
-  if (page === PAGES.ALTYAPI) {
-    const actions = new ActionRowBuilder().addComponents(
-      makeButton(BTN.kur, "Kur", ButtonStyle.Success),
-      makeButton(BTN.kaldir, "Kaldır", ButtonStyle.Danger),
-      makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Secondary),
-      makeButton(BTN.yenile, "Yenile", ButtonStyle.Secondary)
-    );
-    return [actions, navRow(PAGES.ALTYAPI)];
-  }
-  return [...mainRows(), navRow(PAGES.AYARLAR)];
+function pageRows() {
+  return mainRows();
 }
 
-function renderPage(guild, page) {
-  page = page || getPage(guild.id);
-  return { embeds: [buildPageEmbed(guild, page)], components: pageRows(page) };
+function renderPage(guild) {
+  return { embeds: [buildPanelEmbed(guild)], components: mainRows() };
 }
 
 function makeButton(id, label, style, emoji) {
@@ -264,15 +207,15 @@ function mainRows() {
   );
 
   const row2 = new ActionRowBuilder().addComponents(
-    makeButton(BTN.kanal, "Kanal", ButtonStyle.Secondary),
-    makeButton(BTN.gif, "GIF", ButtonStyle.Secondary)
+    makeButton(BTN.kanal, "Kayıt Kanalı", ButtonStyle.Secondary),
+    makeButton(BTN.gif, "GIF", ButtonStyle.Secondary),
+    makeButton(BTN.yenile, "Yenile", ButtonStyle.Secondary)
   );
 
   const row3 = new ActionRowBuilder().addComponents(
     makeButton(BTN.kur, "Kur", ButtonStyle.Success),
     makeButton(BTN.kaldir, "Kaldır", ButtonStyle.Danger),
-    makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Secondary),
-    makeButton(BTN.yenile, "Yenile", ButtonStyle.Secondary)
+    makeButton(BTN.sifirla, "Sıfırla", ButtonStyle.Secondary)
   );
 
   return [row1, row2, row3];
