@@ -1,6 +1,7 @@
 const { AuditLogEvent } = require("discord.js");
 const db = require("../../utils/database/kv");
 const config = require("../../utils/constants/config.json");
+const { isTempVoiceChannel } = require("../../utils/tempVoice");
 
 module.exports = async (client) => {
   const updatingChannels = new Set();
@@ -44,6 +45,7 @@ module.exports = async (client) => {
   client.on("channelUpdate", async (oldChannel, newChannel) => {
     const guildId = newChannel.guild?.id;
     if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
+    if (isTempVoiceChannel(guildId, newChannel)) return;
     if (updatingChannels.has(newChannel.id)) return;
 
     const oldPerms = serializePerms(oldChannel);
@@ -131,6 +133,7 @@ module.exports = async (client) => {
   client.on("channelDelete", async (channel) => {
     const guildId = channel.guild?.id;
     if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
+    if (isTempVoiceChannel(guildId, channel)) return;
     if (await isTrustedAction(channel.guild, AuditLogEvent.ChannelDelete, channel.id)) return;
 
     try {
@@ -160,6 +163,7 @@ module.exports = async (client) => {
     const guildId = channel.guild?.id;
     if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
     if (botCreatedChannels.has(channel.id)) return;
+    if (isTempVoiceChannel(guildId, channel)) return;
     if (await isTrustedAction(channel.guild, AuditLogEvent.ChannelCreate, channel.id)) return;
 
     try {

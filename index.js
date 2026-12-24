@@ -112,7 +112,10 @@ const loadEvents = () => {
   // Ticket buton sistemi
   require('./utils/helpers/ticket').registerTicketHandler(client);
 
-  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik/çekiliş/ticket yüklendi (${Date.now() - startedAt}ms)`);
+  // Özel ses odası (Join-to-Create) sistemi
+  require('./utils/tempVoice').registerTempVoice(client);
+
+  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik/çekiliş/ticket/özel-oda yüklendi (${Date.now() - startedAt}ms)`);
 };
 
 loadEvents();

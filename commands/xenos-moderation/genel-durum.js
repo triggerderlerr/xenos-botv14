@@ -26,6 +26,7 @@ module.exports = {
     let logdurum = db.get(`logdurum_${interaction.guild.id}`);
     let logkanal = db.get(`logchannels_${interaction.guild.id}`);
     let statsdurum = db.get(`statsdurum_${interaction.guild.id}`);
+    let jtc = db.get(`jtcConfig_${interaction.guild.id}`);
     
     const embed = new EmbedBuilder()
       .setTitle(`${interaction.guild.name} - Veritabanı`)
@@ -37,6 +38,7 @@ module.exports = {
         Kayıtsız Rolü = ${kayıtsız ? `<@&${kayıtsız}>` : "`Ayarlanmamış ❌`"}
         Kayıtsız Kanalı = ${kayıtsızkanal ? `<#${kayıtsızkanal}>` : "`Ayarlanmamış ❌`"}
         Kayıt Gif = ${kayıtgif ? `[> Link <](${kayıtgif})` : "`Ayarlanmamış ❌`"}
+        Özel Oda (JTC) = ${jtc?.enabled ? `<#${jtc.lobbyChannelId}> ✅` : "`Kapalı ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
       .setColor("#2B2D31")

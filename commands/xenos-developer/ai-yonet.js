@@ -73,6 +73,16 @@ function readBotSettings(guild) {
         kategori: resolveRef(ticket.kategori, "channel"),
       }
     : null;
+  const jtc = db.get(`jtcConfig_${guildId}`);
+  out.ozelOdaSistem = jtc?.enabled
+    ? {
+        lobi: resolveRef(jtc.lobbyChannelId, "channel"),
+        panel: resolveRef(jtc.panelChannelId, "channel"),
+        kategori: resolveRef(jtc.categoryId, "channel"),
+        isimSablonu: jtc.nameTemplate || "🔊 {user}",
+        varsayilanLimit: jtc.defaultLimit ?? 0,
+      }
+    : null;
   return out;
 }
 

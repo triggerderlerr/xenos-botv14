@@ -9,6 +9,7 @@ const REQUIRED_PERMS = [
   { flag: PermissionsBitField.Flags.ManageNicknames, label: "Takma Adları Yönet" },
   { flag: PermissionsBitField.Flags.KickMembers, label: "Üyeleri At" },
   { flag: PermissionsBitField.Flags.BanMembers, label: "Üyeleri Yasakla" },
+  { flag: PermissionsBitField.Flags.MoveMembers, label: "Üyeleri Taşı" },
   { flag: PermissionsBitField.Flags.ViewAuditLog, label: "Denetim Kaydını Görüntüle" },
   { flag: PermissionsBitField.Flags.ManageWebhooks, label: "Webhookları Yönet" },
   { flag: PermissionsBitField.Flags.SendMessages, label: "Mesaj Gönder" },
@@ -97,6 +98,17 @@ module.exports = {
         roleStatusLines.push(`⚠️ **Destek Yetkilisi:** <@&${tr.id}> (bot rolünün üstünde)`);
       } else {
         roleStatusLines.push(`✅ **Destek Yetkilisi:** <@&${tr.id}>`);
+      }
+    }
+
+    const jtcCfg = db.get(`jtcConfig_${guild.id}`);
+    if (jtcCfg?.enabled) {
+      const lobby = jtcCfg.lobbyChannelId ? guild.channels.cache.get(jtcCfg.lobbyChannelId) : null;
+      if (!lobby) {
+        brokenRoles++;
+        roleStatusLines.push("❌ **Özel Oda Lobisi:** Silinmiş");
+      } else {
+        roleStatusLines.push(`✅ **Özel Oda Lobisi:** <#${lobby.id}>`);
       }
     }
 

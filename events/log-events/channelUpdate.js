@@ -1,8 +1,10 @@
 const db = require("../../utils/database/kv");
 const embedBuilder = require("../../utils/helpers/embeds");
+const { isTempVoiceChannel } = require("../../utils/tempVoice");
 
 module.exports = async (client, oldChannel, newChannel) => {
 	if (!oldChannel?.guild || !newChannel?.guild) return;
+	if (isTempVoiceChannel(newChannel.guild.id, newChannel) || isTempVoiceChannel(oldChannel.guild.id, oldChannel)) return;
 	if (db.get(`logdurum_${oldChannel.guild.id}`) !== 'açık') return;
 
 	const logchannel = db.get(`logchannels_${oldChannel.guild.id}`);
