@@ -14,7 +14,7 @@ const BOT_SETTINGS = {
   // Aç/Kapat ayarları
   reklamEngel: { prefix: "reklamengel_", label: "Reklam Engel", kind: "bool", on: "açık", off: null },
   kufurEngel: { prefix: "kufurengel_", label: "Küfür Engel", kind: "bool", on: "açık", off: null },
-  antiSpam: { prefix: "antispam_", label: "Anti-Spam", kind: "bool", on: "açık", off: "kapalı" },
+  antiSpam: { prefix: "antispam_", label: "Anti-Spam", kind: "bool", on: "açık", off: null },
   channelGuard: { prefix: "channelGuard_", label: "Kanal Koruma", kind: "bool", on: true, off: null },
   roleGuard: { prefix: "roleGuard_", label: "Rol Koruma", kind: "bool", on: true, off: null },
   serverGuard: { prefix: "serverGuard_", label: "Sunucu Koruma", kind: "bool", on: true, off: null },
@@ -482,7 +482,7 @@ async function executeActions(guild, botRole, actions) {
         if (!ch || !ch.send) throw new Error("Geçerli bir metin kanalı bulunamadı");
         if (!cat || cat.type !== ChannelType.GuildCategory) throw new Error("Geçerli bir kategori bulunamadı");
         if (!role || role.id === guild.id || role.managed) throw new Error("Geçerli bir yetkili rolü bulunamadı");
-        db.set(`desteksistem_${guild.id}`, { rol: role.id, kanal: ch.id, kategori: cat.id, embed: true, buton: true });
+        db.set(`desteksistem_${guild.id}`, { rol: role.id, kanal: ch.id, kategori: cat.id });
         results.push(`✅ Destek sistemi: **#${ch.name}** / **@${role.name}**`);
       } else if (a.type === "reset_ticket") {
         db.delete(`desteksistem_${guild.id}`);

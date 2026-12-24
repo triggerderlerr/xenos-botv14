@@ -1,5 +1,4 @@
 const { ChannelType } = require("discord.js");
-const db = require("../../utils/database/kv");
 const config = require('../../utils/constants/config.json');
 
 module.exports = {
@@ -39,9 +38,6 @@ module.exports = {
         try {
             const invite = await channel.createInvite({ maxAge: 0, maxUses: 0 });
             const inviteLink = `${guild.name} - ${invite.url}`;
-            
-            // Davet bağlantısını veritabanına kaydet
-            await db.set(`invite_${guild.id}`, inviteLink); 
 
             interaction.reply({ content: `Davet bağlantısı oluşturuldu: ${inviteLink}`, ephemeral: true });
         } catch (error) {

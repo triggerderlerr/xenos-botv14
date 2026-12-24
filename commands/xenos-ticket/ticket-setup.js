@@ -30,7 +30,8 @@ module.exports = {
     run: async (client, interaction) => {
         if (!interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)) {
             return interaction.reply({
-                content: "Bu komutu kullanabilmek için `Yönetici` yetkisine sahip olmanız gerekiyor."
+                content: "Bu komutu kullanabilmek için `Yönetici` yetkisine sahip olmanız gerekiyor.",
+                ephemeral: true
             });
         }
 
@@ -38,19 +39,18 @@ module.exports = {
         const kanal = interaction.options.getChannel("kanal");
         const kategori = interaction.options.getChannel("ticket-kategori");
 
-        db.set(`desteksistem_${interaction.guild.id}`, { 
-			rol: rol.id, 
-			kanal: kanal.id, 
-			kategori: kategori.id, 
-			embed: true,  // Embed verisi ekleniyor
-			buton: true   // Buton verisi ekleniyor
-		});
+        db.set(`desteksistem_${interaction.guild.id}`, {
+            rol: rol.id,
+            kanal: kanal.id,
+            kategori: kategori.id
+        });
 
-        interaction.reply({
+        return interaction.reply({
             content: `Destek sistemi başarıyla ayarlandı:\n` +
                 `Yetkili Rolü: ${rol}\n` +
                 `Destek Kanalı: ${kanal}\n` +
-                `Ticket Kategorisi: ${kategori}`
+                `Ticket Kategorisi: ${kategori}`,
+            ephemeral: true
         });
     }
 };
