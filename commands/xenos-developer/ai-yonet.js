@@ -4,14 +4,47 @@ const {
   ButtonStyle,
   ChannelType,
   EmbedBuilder,
+  ModalBuilder,
   OverwriteType,
   PermissionsBitField,
+  TextInputBuilder,
+  TextInputStyle,
 } = require("discord.js");
 const axios = require("axios");
 const config = require("../../utils/constants/config.json");
 
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_ACTIONS = 20;
+const MAX_HISTORY_TURNS = 6; // son 3 kullanıcı + 3 asistan mesajı (token dostu)
+const HISTORY_TTL_MS = 15 * 60 * 1000;
+const conversations = new Map();
+
+function getHistory(key) {
+  const entry = conversations.get(key);
+  if (!entry || Date.now() - entry.updatedAt > HISTORY_TTL_MS) {
+    conversations.delete(key);
+    return [];
+  }
+  return entry.turns;
+}
+
+function pushHistory(key, userText, modelSummary) {
+  const now = Date.now();
+  const turns = getHistory(key).slice();
+  turns.push(
+    { role: "user", parts: [{ text: String(userText).slice(0, 300) }] },
+    { role: "model", parts: [{ text: String(modelSummary || "Tamam.").slice(0, 200) }] }
+  );
+  conversations.set(key, {
+    turns: turns.slice(-MAX_HISTORY_TURNS),
+    updatedAt: now,
+  });
+  if (conversations.size > 200) {
+    for (const [k, v] of conversations) {
+      if (now - v.updatedAt > HISTORY_TTL_MS) conversations.delete(k);
+    }
+  }
+}
 
 const ALLOWED_PERMS = new Set([
   "ViewChannel",
@@ -81,7 +114,7 @@ function describeAction(a, guild) {
   }
 }
 
-async function askGemini(guild, userPrompt) {
+async function askGemini(guild, userPrompt, history = []) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY ortam değişkeni tanımlı değil.");
 
@@ -138,6 +171,7 @@ Kesin Kurallar:
   const payload = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
     contents: [
+      ...history,
       {
         role: "user",
         parts: [
@@ -288,6 +322,62 @@ async function executeActions(guild, botRole, actions) {
   return { ok, fail, results };
 }
 
+const followUpRow = () =>
+  new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("ai_continue").setLabel("Devam Et").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("ai_reset").setLabel("Sohbeti Sıfırla").setStyle(ButtonStyle.Secondary)
+  );
+
+async function awaitFollowUp(interaction, msg, convKey) {
+  let btn;
+  try {
+    btn = await msg.awaitMessageComponent({
+      filter: (i) => i.user.id === interaction.user.id && (i.customId === "ai_continue" || i.customId === "ai_reset"),
+      time: 120000,
+    });
+  } catch {
+    await interaction.editReply({ components: [] }).catch(() => {});
+    return null;
+  }
+
+  if (btn.customId === "ai_reset") {
+    conversations.delete(convKey);
+    await btn.update({ content: "🔄 Sohbet geçmişi sıfırlandı. Yeni bir istek için `/ai-yonet` kullanabilirsin.", embeds: [], components: [] }).catch(() => {});
+    return null;
+  }
+
+  const modalId = `ai_modal_${Date.now()}`;
+  const modal = new ModalBuilder()
+    .setCustomId(modalId)
+    .setTitle("AI Sunucu Yönetimi — Devam")
+    .addComponents(
+      new ActionRowBuilder().addComponents(
+        new TextInputBuilder()
+          .setCustomId("ai_next_prompt")
+          .setLabel("Sonraki isteğin nedir?")
+          .setPlaceholder("Örn: Şimdi o kanala Staff rolü ekle")
+          .setStyle(TextInputStyle.Paragraph)
+          .setMaxLength(600)
+          .setRequired(true)
+      )
+    );
+
+  await btn.showModal(modal);
+
+  let submitted;
+  try {
+    submitted = await btn.awaitModalSubmit({
+      filter: (m) => m.customId === modalId && m.user.id === interaction.user.id,
+      time: 120000,
+    });
+  } catch {
+    return null;
+  }
+
+  await submitted.deferUpdate().catch(() => {});
+  return submitted.fields.getTextInputValue("ai_next_prompt").trim() || null;
+}
+
 module.exports = {
   name: "ai-yonet",
   description: "Gemini AI ile doğal dilde sunucuyu düzenler (önizleme + onaylı).",
@@ -317,61 +407,90 @@ module.exports = {
       });
     }
 
-    const prompt = interaction.options.getString("istek").trim();
+    const convKey = `${interaction.guild.id}_${interaction.user.id}`;
+    let prompt = interaction.options.getString("istek").trim();
     await interaction.deferReply({ ephemeral: true });
 
-    let plan;
-    try {
-      await interaction.guild.roles.fetch();
-      await interaction.guild.channels.fetch();
-      plan = await askGemini(interaction.guild, prompt);
-    } catch (err) {
-      console.error("[ai-yonet]", err?.response?.data || err.message);
-      return interaction.editReply(`❌ AI planı oluşturulamadı: ${err?.response?.data?.error?.message || err.message}`).catch(() => {});
+    while (prompt) {
+      await interaction.editReply({ content: "⏳ AI plan hazırlıyor...", embeds: [], components: [] }).catch(() => {});
+
+      let plan;
+      try {
+        await interaction.guild.roles.fetch();
+        await interaction.guild.channels.fetch();
+        plan = await askGemini(interaction.guild, prompt, getHistory(convKey));
+      } catch (err) {
+        console.error("[ai-yonet]", err?.response?.data || err.message);
+        const errMsg = await interaction.editReply({
+          content: `❌ AI planı oluşturulamadı: ${err?.response?.data?.error?.message || err.message}`,
+          embeds: [],
+          components: [followUpRow()],
+        }).catch(() => null);
+        prompt = errMsg ? await awaitFollowUp(interaction, errMsg, convKey) : null;
+        continue;
+      }
+
+      pushHistory(convKey, prompt, plan.summary);
+
+      if (!plan.actions.length) {
+        const infoMsg = await interaction.editReply({
+          content: `ℹ️ ${plan.summary || "Uygulanacak bir işlem bulunamadı."}`,
+          embeds: [],
+          components: [followUpRow()],
+        }).catch(() => null);
+        prompt = infoMsg ? await awaitFollowUp(interaction, infoMsg, convKey) : null;
+        continue;
+      }
+
+      const previewLines = plan.actions.map((a, i) => `**${i + 1}.** ${describeAction(a, interaction.guild)}`).join("\n").slice(0, 3800);
+      const previewEmbed = new EmbedBuilder()
+        .setColor("#14b8a6")
+        .setTitle("🤖 AI Uygulama Planı (Onay Bekliyor)")
+        .setDescription(`${plan.summary || ""}\n\n${previewLines}`.slice(0, 4000))
+        .setFooter({ text: "60 saniye içinde onaylamazsan işlem iptal edilir." });
+
+      const confirmRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("ai_cancel").setLabel("İptal").setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId("ai_confirm").setLabel("Onayla & Uygula").setStyle(ButtonStyle.Success)
+      );
+
+      const msg = await interaction.editReply({ content: null, embeds: [previewEmbed], components: [confirmRow] });
+
+      let btn;
+      try {
+        btn = await msg.awaitMessageComponent({
+          filter: (i) => i.user.id === interaction.user.id && (i.customId === "ai_confirm" || i.customId === "ai_cancel"),
+          time: 60000,
+        });
+      } catch {
+        const timeoutMsg = await interaction.editReply({
+          content: "⏱️ Süre doldu, hiçbir değişiklik yapılmadı.",
+          embeds: [],
+          components: [followUpRow()],
+        }).catch(() => null);
+        prompt = timeoutMsg ? await awaitFollowUp(interaction, timeoutMsg, convKey) : null;
+        continue;
+      }
+
+      if (btn.customId === "ai_cancel") {
+        await btn.update({ content: "İptal edildi, hiçbir değişiklik yapılmadı.", embeds: [], components: [followUpRow()] }).catch(() => {});
+        prompt = await awaitFollowUp(interaction, msg, convKey);
+        continue;
+      }
+
+      await btn.update({ content: "⏳ İşlemler uygulanıyor...", embeds: [], components: [] }).catch(() => {});
+
+      const botMember = await interaction.guild.members.fetch(client.user.id);
+      const { ok, fail, results } = await executeActions(interaction.guild, botMember.roles.highest, plan.actions);
+
+      const resultEmbed = new EmbedBuilder()
+        .setColor(fail ? "#f59e0b" : "#22c55e")
+        .setTitle(`✅ Tamamlandı (${ok} başarılı${fail ? `, ${fail} hata` : ""})`)
+        .setDescription(results.join("\n").slice(0, 4000))
+        .setFooter({ text: "Devam etmek için aşağıdaki butonu kullanabilirsin." });
+
+      const doneMsg = await interaction.editReply({ content: null, embeds: [resultEmbed], components: [followUpRow()] }).catch(() => null);
+      prompt = doneMsg ? await awaitFollowUp(interaction, doneMsg, convKey) : null;
     }
-
-    if (!plan.actions.length) {
-      return interaction.editReply(`ℹ️ ${plan.summary || "Uygulanacak bir işlem bulunamadı."}`).catch(() => {});
-    }
-
-    const previewLines = plan.actions.map((a, i) => `**${i + 1}.** ${describeAction(a, interaction.guild)}`).join("\n").slice(0, 3800);
-    const previewEmbed = new EmbedBuilder()
-      .setColor("#14b8a6")
-      .setTitle("🤖 AI Uygulama Planı (Onay Bekliyor)")
-      .setDescription(`${plan.summary || ""}\n\n${previewLines}`.slice(0, 4000))
-      .setFooter({ text: "60 saniye içinde onaylamazsan işlem iptal edilir." });
-
-    const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId("ai_cancel").setLabel("İptal").setStyle(ButtonStyle.Danger),
-      new ButtonBuilder().setCustomId("ai_confirm").setLabel("Onayla & Uygula").setStyle(ButtonStyle.Success)
-    );
-
-    const msg = await interaction.editReply({ embeds: [previewEmbed], components: [row] });
-
-    let btn;
-    try {
-      btn = await msg.awaitMessageComponent({
-        filter: (i) => i.user.id === interaction.user.id && (i.customId === "ai_confirm" || i.customId === "ai_cancel"),
-        time: 60000,
-      });
-    } catch {
-      return interaction.editReply({ content: "⏱️ Süre doldu, hiçbir değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-    }
-
-    if (btn.customId === "ai_cancel") {
-      return btn.update({ content: "İptal edildi, hiçbir değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-    }
-
-    await btn.update({ content: "⏳ İşlemler uygulanıyor...", embeds: [], components: [] }).catch(() => {});
-
-    const botMember = await interaction.guild.members.fetch(client.user.id);
-    const { ok, fail, results } = await executeActions(interaction.guild, botMember.roles.highest, plan.actions);
-
-    const resultEmbed = new EmbedBuilder()
-      .setColor(fail ? "#f59e0b" : "#22c55e")
-      .setTitle(`✅ Tamamlandı (${ok} başarılı${fail ? `, ${fail} hata` : ""})`)
-      .setDescription(results.join("\n").slice(0, 4000));
-
-    return interaction.editReply({ content: null, embeds: [resultEmbed], components: [] }).catch(() => {});
   },
 };
