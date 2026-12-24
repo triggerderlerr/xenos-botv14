@@ -392,10 +392,10 @@ module.exports = {
   ],
 
   run: async (client, interaction) => {
-    const isAllowed = interaction.user.id === config.owner || interaction.user.id === interaction.guild.ownerId;
-    if (!isAllowed) {
+    const ownerId = process.env.OWNER_ID || config.owner;
+    if (interaction.user.id !== ownerId) {
       return interaction.reply({
-        content: "❌ Bu komutu yalnızca sunucu sahibi veya bot sahibi kullanabilir.",
+        content: "❌ Bu komutu yalnızca bot sahibi kullanabilir.",
         ephemeral: true,
       });
     }
