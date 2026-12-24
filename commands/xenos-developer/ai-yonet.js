@@ -78,13 +78,28 @@ function readBotSettings(guild) {
   return out;
 }
 
+function toBool(v) {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "string") {
+    const s = v.trim().toLowerCase();
+    if (/^(true|1|açık|acik|on|evet|aktif)$/.test(s)) return true;
+    if (/^(false|0|kapalı|kapali|off|hayır|hayir|pasif)$/.test(s)) return false;
+  }
+  return Boolean(v);
+}
+
+function safeJsonParse(text) {
+  const cleaned = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  return JSON.parse(cleaned);
+}
+
 function applyBotSetting(guild, refs, key, value) {
   const meta = BOT_SETTINGS[key];
   if (!meta) throw new Error(`Bilinmeyen ayar: ${key}`);
   const dbKey = `${meta.prefix}${guild.id}`;
 
   if (meta.kind === "bool") {
-    const enabled = Boolean(value);
+    const enabled = toBool(value);
     if (enabled) db.set(dbKey, meta.on);
     else if (meta.off === null) db.delete(dbKey);
     else db.set(dbKey, meta.off);
@@ -100,6 +115,7 @@ function applyBotSetting(guild, refs, key, value) {
     const id = refs.get(value) || value;
     const ch = guild.channels.cache.get(id);
     if (!ch) throw new Error(`Kanal bulunamadı (${value})`);
+    if (ch.type === ChannelType.GuildCategory) throw new Error(`Kategori kanalı seçilemez (${ch.name})`);
     db.set(dbKey, ch.id);
     return `✅ ${meta.label}: **#${ch.name}**`;
   }
@@ -108,6 +124,7 @@ function applyBotSetting(guild, refs, key, value) {
     const id = refs.get(value) || value;
     const role = guild.roles.cache.get(id);
     if (!role) throw new Error(`Rol bulunamadı (${value})`);
+    if (role.id === guild.id || role.managed) throw new Error(`Bu rol ayarlanamaz (@${role.name})`);
     db.set(dbKey, role.id);
     return `✅ ${meta.label}: **@${role.name}**`;
   }
@@ -222,7 +239,7 @@ function describeAction(a, guild) {
       const meta = BOT_SETTINGS[k];
       const val = a.type === "set_guard" ? a.enabled : a.value;
       if (!meta) return `Ayar: \`${k}\` → \`${val}\``;
-      if (meta.kind === "bool") return `Ayar: **${meta.label}** → **${val ? "Açık" : "Kapalı"}**`;
+      if (meta.kind === "bool") return `Ayar: **${meta.label}** → **${toBool(val) ? "Açık" : "Kapalı"}**`;
       if (val === null || val === "" || val === false) return `Ayar temizle: **${meta.label}**`;
       if (meta.kind === "channel") return `Ayar: **${meta.label}** → **#${chName(val)}**`;
       if (meta.kind === "role") return `Ayar: **${meta.label}** → **@${roleName(val)}**`;
@@ -340,7 +357,7 @@ Kesin Kurallar:
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) throw new Error("Gemini boş yanıt döndürdü.");
 
-  const parsed = JSON.parse(text);
+  const parsed = safeJsonParse(text);
   if (!parsed || !Array.isArray(parsed.actions)) {
     throw new Error("AI geçerli bir işlem planı üretemedi.");
   }
@@ -379,7 +396,9 @@ async function executeActions(guild, botRole, actions) {
         results.push(`✅ Kategori: **${cat.name}**`);
       } else if (a.type === "create_channel" && a.name) {
         const cType = CHANNEL_TYPE_MAP[a.channelType] ?? ChannelType.GuildText;
-        const parent = a.parentRef ? refs.get(a.parentRef) : a.parentId || undefined;
+        const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId || undefined;
+        const parentCh = rawParent ? guild.channels.cache.get(rawParent) : null;
+        const parent = parentCh?.type === ChannelType.GuildCategory ? parentCh.id : undefined;
         const opts = { name: String(a.name).slice(0, 100), type: cType, parent };
         if (cType === ChannelType.GuildText || cType === ChannelType.GuildAnnouncement) {
           if (a.topic) opts.topic = String(a.topic).slice(0, 1024);
@@ -400,8 +419,12 @@ async function executeActions(guild, botRole, actions) {
         if (typeof a.nsfw === "boolean") patch.nsfw = a.nsfw;
         if (Number.isInteger(a.slowmode) && a.slowmode >= 0) patch.rateLimitPerUser = Math.min(21600, a.slowmode);
         if (Number.isInteger(a.userLimit) && a.userLimit >= 0) patch.userLimit = Math.min(99, a.userLimit);
-        if (a.parentRef && refs.has(a.parentRef)) patch.parent = refs.get(a.parentRef);
-        else if (a.parentId) patch.parent = a.parentId;
+        const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId;
+        if (rawParent) {
+          const parentCh = guild.channels.cache.get(rawParent);
+          if (!parentCh || parentCh.type !== ChannelType.GuildCategory) throw new Error("Geçersiz kategori ID");
+          patch.parent = parentCh.id;
+        }
         await ch.edit(patch);
         results.push(`✅ Kanal güncellendi: **#${ch.name}**`);
       } else if (a.type === "delete_channel" && a.channelId) {
@@ -465,7 +488,9 @@ async function executeActions(guild, botRole, actions) {
         const ch = resolveChannel(a.channelId);
         const cat = resolveChannel(a.categoryId);
         const role = guild.roles.cache.get(resolveRoleId(a.roleId));
-        if (!ch || !cat || !role) throw new Error("Kanal, kategori veya rol bulunamadı");
+        if (!ch || !ch.send) throw new Error("Geçerli bir metin kanalı bulunamadı");
+        if (!cat || cat.type !== ChannelType.GuildCategory) throw new Error("Geçerli bir kategori bulunamadı");
+        if (!role || role.id === guild.id || role.managed) throw new Error("Geçerli bir yetkili rolü bulunamadı");
         db.set(`desteksistem_${guild.id}`, { rol: role.id, kanal: ch.id, kategori: cat.id, embed: true, buton: true });
         results.push(`✅ Destek sistemi: **#${ch.name}** / **@${role.name}**`);
       } else if (a.type === "reset_ticket") {
@@ -521,6 +546,10 @@ module.exports = {
   ],
 
   run: async (client, interaction) => {
+    if (!interaction.guild || !interaction.channel) {
+      return interaction.reply({ content: "❌ Bu komut sadece sunucu kanallarında çalışır.", ephemeral: true });
+    }
+
     const ownerId = process.env.OWNER_ID || config.owner;
     if (interaction.user.id !== ownerId) {
       return interaction.reply({
@@ -550,28 +579,28 @@ module.exports = {
     await interaction.reply({ content: `🤖 AI sohbeti başladı. *(Kapatmak için \`bitir\` yazabilirsin.)*` }).catch(() => {});
 
     try {
+      await interaction.guild.roles.fetch().catch(() => {});
+      await interaction.guild.channels.fetch().catch(() => {});
+
       while (prompt) {
         const thinking = await channel.send("⏳ Düşünüyorum...").catch(() => null);
 
         let plan;
         try {
-          await interaction.guild.roles.fetch();
-          await interaction.guild.channels.fetch();
           plan = await askGemini(interaction.guild, prompt, getHistory(convKey));
         } catch (err) {
           console.error("[ai-yonet]", err?.response?.data || err.message);
-          const errText = `❌ AI yanıt veremedi: ${err?.response?.data?.error?.message || err.message}`;
+          const errText = `❌ AI yanıt veremedi: ${err?.response?.data?.error?.message || err.message}`.slice(0, 1950);
           if (thinking) await thinking.edit(errText).catch(() => {});
           else await channel.send(errText).catch(() => {});
           prompt = await awaitNextMessage(channel, ownerId, convKey);
           continue;
         }
 
-        pushHistory(convKey, prompt, plan.summary);
-
         // Sohbet / soru-cevap modu: düz metin yanıt (embed ve buton yok)
         if (!plan.actions.length) {
           const replyText = (plan.summary || "Nasıl yardımcı olayım?").slice(0, 1950);
+          pushHistory(convKey, prompt, replyText);
           if (thinking) await thinking.edit({ content: replyText, embeds: [], components: [] }).catch(() => {});
           else await channel.send({ content: replyText }).catch(() => {});
           prompt = await awaitNextMessage(channel, ownerId, convKey);
@@ -603,12 +632,14 @@ module.exports = {
             time: 60000,
           });
         } catch {
+          pushHistory(convKey, prompt, "Plan onaylanmadı (süre doldu, değişiklik yapılmadı).");
           await planMsg.edit({ content: "⏱️ Onay süresi doldu, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
           prompt = await awaitNextMessage(channel, ownerId, convKey);
           continue;
         }
 
         if (btn.customId === "ai_cancel") {
+          pushHistory(convKey, prompt, "Plan kullanıcı tarafından iptal edildi (değişiklik yapılmadı).");
           await btn.update({ content: "İptal edildi, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
           prompt = await awaitNextMessage(channel, ownerId, convKey);
           continue;
@@ -618,6 +649,7 @@ module.exports = {
 
         const botMember = await interaction.guild.members.fetch(client.user.id);
         const { ok, fail, results } = await executeActions(interaction.guild, botMember.roles.highest, plan.actions);
+        pushHistory(convKey, prompt, `Uygulandı (${ok} başarılı, ${fail} hata): ${results.join(" | ").slice(0, 400)}`);
 
         const resultEmbed = new EmbedBuilder()
           .setColor(fail ? "#f59e0b" : "#22c55e")
