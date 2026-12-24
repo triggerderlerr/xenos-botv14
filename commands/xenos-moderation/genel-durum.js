@@ -1,6 +1,6 @@
 const { EmbedBuilder, PermissionsBitField, ButtonBuilder, ButtonStyle, ActionRowBuilder, ComponentType } = require("discord.js");
 const Discord = require("discord.js");
-const db = require("croxydb");
+const db = require("../../utils/database/kv");
 
 module.exports = {
   name: "genel-durum",

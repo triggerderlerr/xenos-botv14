@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require('discord.js');
-const db = require('croxydb');
+const db = require("../../utils/database/kv");
 const messages = require('../../utils/constants/messages');
 
 module.exports = async (client, channel) => {

@@ -1,5 +1,5 @@
 const { Client, EmbedBuilder } = require("discord.js");
-const db = require("croxydb")
+const db = require("../../utils/database/kv")
 module.exports = {
   name: "afk",
   description: "Afk Olursun!",

@@ -1,5 +1,5 @@
 const { PermissionsBitField, EmbedBuilder } = require("discord.js");
-const db = require("croxydb");
+const db = require("./database/kv");
 const register = require("./register-system");
 
 const hasPanelPerm = (member) =>

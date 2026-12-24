@@ -8,7 +8,7 @@ const {
   PermissionsBitField,
 } = require("discord.js");
 const axios = require("axios");
-const db = require("croxydb");
+const db = require("../../utils/database/kv");
 const config = require("../../utils/constants/config.json");
 
 const BOT_SETTINGS = {

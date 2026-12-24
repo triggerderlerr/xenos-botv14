@@ -3,7 +3,7 @@ const {
   EmbedBuilder, ButtonBuilder, ActionRowBuilder, ButtonStyle
 } = require("discord.js");
 const path = require("path");
-const db = require("croxydb");
+const db = require("./utils/database/kv");
 const { readdirSync } = require("fs");
 const fs = require("fs");
 
@@ -36,8 +36,6 @@ const client = new Client({
 const commandManager = new CommandManager();
 client.commandManager = commandManager;
 
-// MongoDB Bağlantısı
-connectMongo();
 global.client = client;
 client.commands = (global.commands = []);
 client.slashCommands = new Collection();
@@ -553,10 +551,14 @@ client.on("ready", async () => {
   }
 });
 
-// Giriş
-client.login(process.env.TOKEN).catch(err => {
-  console.error('[!] Geçersiz token. Giriş yapılamadı!');
-});
+// Giriş (önce MongoDB bağlantısı ve KV cache yüklenir)
+(async () => {
+  await connectMongo();
+  await db.init();
+  client.login(process.env.TOKEN).catch(err => {
+    console.error('[!] Geçersiz token. Giriş yapılamadı!');
+  });
+})();
 
 // Hata Yakalama
 process.on('unhandledRejection', error => {

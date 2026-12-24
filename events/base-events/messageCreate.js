@@ -1,5 +1,5 @@
 const { PermissionsBitField, EmbedBuilder } = require("discord.js");
-const db = require("croxydb");
+const db = require("../../utils/database/kv");
 const links = require("../../utils/constants/adlinks.json");
 const badwords = require("../../utils/constants/badwords.json");
 
