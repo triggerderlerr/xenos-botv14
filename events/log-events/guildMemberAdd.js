@@ -77,7 +77,7 @@ module.exports = async (client, member, reason) => {
     if (karsilama.footer) embed.setFooter({ text: T(karsilama.footer) });
     if (kayıtgif) embed.setImage(`${kayıtgif}`);
 
-    member.guild.channels.cache.get(kayıtkanal)?.send({ embeds: [embed], components: [register.welcomeButtons(member.id, member.guild.id)] }).catch(() => {});
+    member.guild.channels.cache.get(kayıtkanal)?.send({ embeds: [embed], components: [register.welcomeButtons(member.id, member.guild.id, member.guild)] }).catch(() => {});
   }
 
   //==================== JOIN LOG ============================

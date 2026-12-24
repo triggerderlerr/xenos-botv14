@@ -269,24 +269,29 @@ function gifModal() {
     );
 }
 
-// Hoşgeldin mesajı kayıt butonları — customId'ye mesajın sahibi olan üyenin ID'si gömülür, sadece aktif tipler gösterilir
-function welcomeButtons(memberId, guildId) {
+// Hoşgeldin mesajı kayıt butonları — sadece ayarlı ve sunucuda mevcut olan kayıt rolleri gösterilir
+function welcomeButtons(memberId, guildId, guild = null) {
   const types = getTypes(guildId);
+  const hasRole = (key) => {
+    const id = db.get(`${key}_${guildId}`);
+    if (!id) return false;
+    return guild ? guild.roles.cache.has(id) : true;
+  };
   const buttons = [];
 
-  if (types.erkek) {
+  if (types.erkek && hasRole("erkek")) {
     buttons.push(new ButtonBuilder()
       .setCustomId(`kayit_wlc_erkek_${memberId}`)
       .setLabel("Erkek")
       .setStyle(ButtonStyle.Primary));
   }
-  if (types.kadın) {
+  if (types.kadın && hasRole("kadın")) {
     buttons.push(new ButtonBuilder()
       .setCustomId(`kayit_wlc_kadin_${memberId}`)
       .setLabel("Kız")
       .setStyle(ButtonStyle.Primary));
   }
-  if (types.üye) {
+  if (types.üye && hasRole("üye")) {
     buttons.push(new ButtonBuilder()
       .setCustomId(`kayit_wlc_uye_${memberId}`)
       .setLabel("Üye")
