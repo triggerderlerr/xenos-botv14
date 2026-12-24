@@ -14,6 +14,7 @@ module.exports = async (client, oldMessage, newMessage) => {
 
   if (newMessage.guild.id !== oldMessage.guild.id) return;
   if (newMessage.author?.bot || !oldMessage.author) return;
+  if ((oldMessage.content ?? "") === (newMessage.content ?? "")) return;
 
   await kanal
     .send({

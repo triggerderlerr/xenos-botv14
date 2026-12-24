@@ -1,40 +1,11 @@
-const { Discord, ButtonBuilder, ButtonStyle, EmbedBuilder, ActionRowBuilder, Events, ModalBuilder, TextInputBuilder, TextInputStyle, ComponentType, InteractionCollector, StringSelectMenuOptionBuilder, StringSelectMenuBuilder } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
+
+function safeCodeBlock(text, maxLen = 1000) {
+  const clean = String(text || "(boş)").replace(/```/g, "'''");
+  return clean.length > maxLen ? `${clean.slice(0, maxLen - 3)}...` : clean;
+}
 
 module.exports = {
-  // Event: channelCreate
-  channelC: (client, channel) => {
-    const channelCreate = new EmbedBuilder()
-      .setColor("#2B2D31")
-      .setAuthor({
-        name: `${client.user.username} | Yeni oda oluşturuldu`,
-        iconURL: client.user.displayAvatarURL({ size: 4096 }),
-      })
-      .setThumbnail(
-        "https://cdn.discordapp.com/emojis/1138482145673871400.webp?size=96&quality=lossless"
-      )
-      .addFields(
-        { name: `İsim`, value: `${channel.name}`, inline: true },
-        { name: `ID`, value: `${channel.id}`, inline: true },
-        { name: `Mention`, value: `<#${channel.id}>`, inline: true },
-        {
-          name: `NSFW`,
-          value: `${channel.nsfw ? "Hayır :white_check_mark:" : "Evet :x:"}`,
-          inline: true,
-        },
-        {
-          name: `Kanal Kategorisi`,
-          value: `${channel.parent.name}`,
-          inline: true,
-        },
-        {
-          name: `Oluşturuldu`,
-          value: `<t:${parseInt(channel.createdAt / 1000)}:R>`,
-          inline: true,
-        }
-      );
-
-    return channelCreate;
-  },
 
   // Event: channelDelete
   channelD: (client, channel) => {
@@ -317,9 +288,9 @@ module.exports = {
       })
       .setThumbnail(newEmoji.url)
       .addFields(
-        { name: `Yeni Adı`, value: `${oldEmoji.name}`, inline: false },
-        { name: `Eski Adı`, value: `${newEmoji.name}`, inline: false },
-        { name: `Zaman`, value: `<t:${parseInt(date / 1000)}:R>`, inline: false }
+        { name: `Eski Adı`, value: `${oldEmoji.name}`, inline: true },
+        { name: `Yeni Adı`, value: `${newEmoji.name}`, inline: true },
+        { name: `Zaman`, value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
       );
 
     return emojiUpdate;
@@ -345,8 +316,8 @@ module.exports = {
         ].join("\n")
       )
       .setFooter({
-        text: `Sebep: ${reason || "None"}`,
-        iconURL: member.user.displayAvatarURL({ dynamic: true, size: 4096 }),
+        text: `Sebep: ${reason || "Belirtilmedi"}`,
+        iconURL: member.user.displayAvatarURL({ size: 4096 }),
       })
       .setTimestamp();
 
@@ -354,14 +325,14 @@ module.exports = {
   },
 
   // Event: guildBanRemove
-  guildBR: (client, member, reason) => {
+  guildBR: (client, member) => {
     const guildBanRemove = new EmbedBuilder()
       .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kullanıcının Yasağı Kaldırıldı`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
       })
-      .setThumbnail(member.user.displayAvatarURL({ dynamic: true, size: 4096 }))
+      .setThumbnail(member.user.displayAvatarURL({ size: 4096 }))
       .setDescription(
         [
           `**${member.user.username}** yasağı kaldırıldı`,
@@ -383,9 +354,9 @@ module.exports = {
       .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Sunucuya katıldı`,
-        iconURL: client.user.displayAvatarURL({ dynamic: true, size: 4096 }),
+        iconURL: client.user.displayAvatarURL({ size: 4096 }),
       })
-      .setThumbnail(member.user.displayAvatarURL({ dynamic: true, size: 4096 }))
+      .setThumbnail(member.user.displayAvatarURL({ size: 4096 }))
       .setDescription([`<@${member.user.id}> sunucuya katıldı`].join("\n"))
       .addFields(
         { name: `Adı`, value: `${member.user.username}`, inline: true },
@@ -399,140 +370,70 @@ module.exports = {
   // Event: Member left
   guildMR: (client, member) => {
     var date = Date.now();
+    const username = member.user?.username || member.id;
 
     const guildMemberRemove = new EmbedBuilder()
       .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Sunucudan Ayrıldı`,
-        iconURL: client.user.displayAvatarURL({ dynamic: true, size: 4096 }),
+        iconURL: client.user.displayAvatarURL({ size: 4096 }),
       })
-      .setThumbnail(member.user.displayAvatarURL({ dynamic: true, size: 4096 }))
-      .setDescription(
-        [`**${member.user.username}** sunucudan ayrıldı`].join("\n")
-      )
+      .setThumbnail(member.user?.displayAvatarURL({ size: 4096 }) || null)
+      .setDescription(`**${username}** sunucudan ayrıldı`)
       .addFields(
-        { name: `Adı`, value: `${member.user.username}`, inline: true },
-        { name: `ID`, value: `${member.user.id}`, inline: true },
+        { name: `Adı`, value: `${username}`, inline: true },
+        { name: `ID`, value: `${member.id}`, inline: true },
         { name: `Zaman`, value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
       );
 
     return guildMemberRemove;
   },
-  
+
   // Event: messageDelete
   messageD: (client, message) => {
     var date = Date.now();
 
-    const messageDelete = new EmbedBuilder()
+    return new EmbedBuilder()
       .setColor("#2B2D31")
       .setAuthor({
-        name: `Bir mesaj silindi`,
-        iconURL: client.user.displayAvatarURL({ dynamic: true }),
+        name: "Mesaj Silindi",
+        iconURL: client.user.displayAvatarURL(),
       })
-      .setThumbnail(
-        "https://cdn.discordapp.com/emojis/830790543659368448.webp?size=96&quality=lossless"
-      )
-      .setDescription(
-        [
-          `### Mesaj içeriği`,
-          `\`\`\`${message}\`\`\``
-        ].join("\n")
-      )
+      .setDescription(`### Mesaj İçeriği\n\`\`\`${safeCodeBlock(message.content)}\`\`\``)
       .addFields(
-        {
-          name: `Mesaj ID`,
-          value: `${message.id}`,
-          inline: false,
-        },
-        {
-          name: `Kullanıcı`,
-          value: `<@${message.author.id}>`,
-          inline: false,
-        },
-        {
-          name: `Kullanıcı Bilgisi`,
-          value: `${message.author.username}**/**${message.author.id}`,
-          inline: false,
-        },
-        {
-          name: `Kanal`,
-          value: `<#${message.channel.id}>`,
-          inline: false,
-        },
-        { name: `Zaman`, value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
+        { name: "Kullanıcı", value: `<@${message.author.id}> (\`${message.author.id}\`)`, inline: true },
+        { name: "Kanal", value: `<#${message.channel.id}>`, inline: true },
+        { name: "Zaman", value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
       );
-
-    return messageDelete;
   },
 
-  // Event: messageUpdate
-  messageU: (client, oldMessage, newMessage) => {
-    var date = Date.now();
-
-    const messageUpdate = new EmbedBuilder()
+  // Event: messageUpdate (1/2)
+  messageU: (client, oldMessage) => {
+    return new EmbedBuilder()
       .setColor("#2B2D31")
       .setAuthor({
-        name: `Mesaj Güncellendi (1/2)`,
-        iconURL: client.user.displayAvatarURL({ dynamic: true }),
+        name: "Mesaj Güncellendi (1/2)",
+        iconURL: client.user.displayAvatarURL(),
       })
-      .setThumbnail(
-        "https://cdn.discordapp.com/attachments/1240076731860123658/1240431838464573470/pencil.png?ex=664689ac&is=6645382c&hm=e84a387a18d69beb071af45acf7725dcc1ec6b9a309ec5c7c4f3a13cb68ee6dc&"
-      )
-      .setDescription(
-        [
-          `### Mesaj Kaynağı`,
-          `\`\`\`${oldMessage}\`\`\``
-        ].join("\n")
-      )
-      .addFields();
-
-    return messageUpdate;
+      .setDescription(`### Önceki İçerik\n\`\`\`${safeCodeBlock(oldMessage.content)}\`\`\``);
   },
 
-  // Event: messageUpdate
+  // Event: messageUpdate (2/2)
   messageUN: (client, oldMessage, newMessage) => {
     var date = Date.now();
 
-    const messageUpdate = new EmbedBuilder()
+    return new EmbedBuilder()
       .setColor("#2B2D31")
       .setAuthor({
-        name: `Mesaj Güncellendi (2/2)`,
-        iconURL: client.user.displayAvatarURL({ dynamic: true }),
+        name: "Mesaj Güncellendi (2/2)",
+        iconURL: client.user.displayAvatarURL(),
       })
-      .setThumbnail(
-        "https://cdn.discordapp.com/attachments/1240076731860123658/1240431838464573470/pencil.png?ex=664689ac&is=6645382c&hm=e84a387a18d69beb071af45acf7725dcc1ec6b9a309ec5c7c4f3a13cb68ee6dc&"
-      )
-      .setDescription(
-        [
-          `### Güncellenen Mesaj`,
-          `\`\`\`${newMessage}\`\`\``
-        ].join("\n")
-      )
+      .setDescription(`### Yeni İçerik\n\`\`\`${safeCodeBlock(newMessage.content)}\`\`\``)
       .addFields(
-        {
-          name: `Mesaj ID`,
-          value: `${newMessage.id}`,
-          inline: false,
-        },
-        {
-          name: `Kullanıcı`,
-          value: `<@${newMessage.author.id}>`,
-          inline: false,
-        },
-        {
-          name: `Kullanıcı Bilgisi`,
-          value: `${newMessage.author.username}**/**${newMessage.author.id}`,
-          inline: false,
-        },
-        {
-          name: `Kanal`,
-          value: `<#${newMessage.channel.id}>`,
-          inline: false,
-        },
-        { name: `Zaman`, value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
+        { name: "Kullanıcı", value: `<@${newMessage.author.id}> (\`${newMessage.author.id}\`)`, inline: true },
+        { name: "Kanal", value: `<#${newMessage.channel.id}>`, inline: true },
+        { name: "Zaman", value: `<t:${parseInt(date / 1000)}:R>`, inline: true }
       );
-
-    return messageUpdate;
   },
 };
  

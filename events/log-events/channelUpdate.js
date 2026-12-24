@@ -4,10 +4,11 @@ const messages = require('../../utils/constants/messages');
 const embedBuilder = require("../../utils/helpers/embeds");
 
 module.exports = async (client, oldChannel, newChannel) => {
+	if (!oldChannel?.guild || !newChannel?.guild) return;
 	if (db.get(`logdurum_${oldChannel.guild.id}`) !== 'açık') return;
 
-	const logchannel = db.get(`logchannels_${oldChannel.guild.id}`)
-	const kanal = oldChannel.guild.channels.cache.get(logchannel)
+	const logchannel = db.get(`logchannels_${oldChannel.guild.id}`);
+	const kanal = oldChannel.guild.channels.cache.get(logchannel);
 	if (!kanal) return;
   
 	let changes = [];
@@ -34,7 +35,7 @@ module.exports = async (client, oldChannel, newChannel) => {
 
 		if (changes.length > 0) {
 			const embeds = changes.map(change => change.embed);
-			await kanal.send({ embeds });
+			await kanal.send({ embeds }).catch(() => {});
 		}
 };
  

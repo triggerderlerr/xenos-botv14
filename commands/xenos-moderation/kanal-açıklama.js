@@ -1,32 +1,44 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 
 module.exports = {
   name: "kanal-açıklama",
-  description: "Kanal Açıklamasını Değiştirsin!",
+  description: "Kanal açıklamasını değiştirir.",
   type: 1,
   options: [
     {
-        name:"kanal",
-        description:"Açıklaması Değiştirilicek Kanalı Ayarlarsın!",
-        type:7,
-        required:true,
-        channel_types:[0]
+      name: "kanal",
+      description: "Açıklaması değiştirilecek kanal",
+      type: 7,
+      required: true,
+      channel_types: [0],
     },
     {
-        name:"açıklama",
-        description:"Kanal Açıklamasını Girin!",
-        type:3,
-        required:true
+      name: "açıklama",
+      description: "Yeni kanal açıklaması",
+      type: 3,
+      required: true,
     },
-    
-],
+  ],
 
-  run: async(client, interaction) => {
-    if(!interaction.member.permissions.has(PermissionsBitField.Flags.ManageChannels)) return interaction.reply({content: "Kanalları Yönet Yetkin Yok!", ephemeral: true})
-    const aciklama = interaction.options.getString('açıklama')
-    const kanal2 = interaction.options.getChannel('kanal')
-    client.channels.cache.get(kanal2.id).setTopic(aciklama)
-interaction.reply("<#"+kanal2+"> Kanalının Açıklaması Başarıyla **"+aciklama+"** Olarak Değiştirildi.")
+  run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageChannels)) {
+      return interaction.reply({ content: "Kanalları Yönet Yetkin Yok!", ephemeral: true });
+    }
 
-  
-}};
+    const kanal = interaction.options.getChannel("kanal");
+    const aciklama = interaction.options.getString("açıklama").slice(0, 1024);
+
+    try {
+      await kanal.setTopic(aciklama);
+      return interaction.reply({
+        content: `<#${kanal.id}> kanalının açıklaması güncellendi.`,
+        ephemeral: true,
+      });
+    } catch {
+      return interaction.reply({
+        content: "Kanal açıklaması güncellenemedi (bot yetkisi yetersiz olabilir).",
+        ephemeral: true,
+      });
+    }
+  },
+};

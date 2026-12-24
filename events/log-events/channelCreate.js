@@ -1,33 +1,24 @@
-const { EmbedBuilder } = require('discord.js');
+const { ChannelType, EmbedBuilder } = require("discord.js");
 const db = require("../../utils/database/kv");
-const messages = require('../../utils/constants/messages');
 
 module.exports = async (client, channel) => {
-	try {
-		// Log durumu kapalıysa hiçbir kontrol yapma
-		if (db.get(`logdurum_${channel.guild.id}`) !== 'açık') return;
+  if (!channel?.guild) return;
+  if (db.get(`logdurum_${channel.guild.id}`) !== "açık") return;
 
-		const logChannelId = db.get(`logchannels_${channel.guild.id}`);
-		const logChannel = channel.guild.channels.cache.get(logChannelId);
-		
-		if (!logChannel) return;
+  const logChannelId = db.get(`logchannels_${channel.guild.id}`);
+  const logChannel = channel.guild.channels.cache.get(logChannelId);
+  if (!logChannel) return;
 
-		const embed = new EmbedBuilder()
-			.setColor('#00ff00')
-			.setTitle('Kanal Oluşturuldu')
-			.setDescription(`
-				**Kanal Adı:** ${channel.name}
-				**Kanal Türü:** ${channel.type}
-				**Kanal ID:** ${channel.id}
-				**Oluşturulma Tarihi:** ${channel.createdAt.toLocaleString('tr-TR')}
-			`)
-			.setTimestamp();
+  const embed = new EmbedBuilder()
+    .setColor("#2B2D31")
+    .setTitle("Kanal Oluşturuldu")
+    .addFields(
+      { name: "Kanal", value: `<#${channel.id}> (\`${channel.name}\`)`, inline: true },
+      { name: "Tür", value: `${ChannelType[channel.type] || channel.type}`, inline: true },
+      { name: "Kategori", value: channel.parent ? channel.parent.name : "Yok", inline: true },
+      { name: "Kanal ID", value: channel.id, inline: true }
+    )
+    .setTimestamp();
 
-		await logChannel.send({ embeds: [embed] });
-	} catch (error) {
-		console.error('Log hatası:', error);
-	}
+  await logChannel.send({ embeds: [embed] }).catch(() => {});
 };
-
-
-	// 

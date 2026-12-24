@@ -39,8 +39,18 @@ module.exports = {
             return interaction.reply({ content: "Bunun için yeterli yetkin yok!", ephemeral: true });
         }
 
-        const getUser = interaction.options.getMember('kullanıcı');
-        const getName = interaction.options.getString('isim');
+        const rawUser = interaction.options.getUser('kullanıcı');
+        const getUser =
+            interaction.options.getMember('kullanıcı') ||
+            (await interaction.guild.members.fetch(rawUser.id).catch(() => null));
+        if (!getUser) {
+            return interaction.reply({ content: "Kullanıcı sunucuda bulunamadı.", ephemeral: true });
+        }
+
+        const getName = interaction.options.getString('isim').trim();
+        if (!getName) {
+            return interaction.reply({ content: "Geçerli bir isim girin.", ephemeral: true });
+        }
         const cinsiyet = interaction.options.getString('cinsiyet');
 
         let rol, kayıtsız, kayıtkanal, kayıtgif;
@@ -58,11 +68,11 @@ module.exports = {
         kayıtgif = db.get(`kayıtgif_${interaction.guild.id}`);
 
         const types = register.getTypes(interaction.guild.id);
-        if (types[cinsiyet] === false) return interaction.reply("Bu kayıt türü şu an kapalı!");
+        if (types[cinsiyet] === false) return interaction.reply({ content: "Bu kayıt türü şu an kapalı!", ephemeral: true });
         if (cinsiyet === "üye" && !rol) rol = null;
-        if (cinsiyet !== "üye" && !rol) return interaction.reply(`${cinsiyet === "kadın" ? "Kadın" : "Erkek"} rolü ayarlanmamış!`);
-        if (!kayıtsız) return interaction.reply("Kayıtsız rolü ayarlanmamış!");
-        if (!kayıtkanal) return interaction.reply("Kayıt kanalı ayarlanmamış!");
+        if (cinsiyet !== "üye" && !rol) return interaction.reply({ content: `${cinsiyet === "kadın" ? "Kadın" : "Erkek"} rolü ayarlanmamış!`, ephemeral: true });
+        if (!kayıtsız) return interaction.reply({ content: "Kayıtsız rolü ayarlanmamış!", ephemeral: true });
+        if (!kayıtkanal) return interaction.reply({ content: "Kayıt kanalı ayarlanmamış!", ephemeral: true });
 
         const roleObj = rol ? interaction.guild.roles.cache.get(rol) : null;
         const kayitsizObj = kayıtsız ? interaction.guild.roles.cache.get(kayıtsız) : null;
@@ -73,8 +83,11 @@ module.exports = {
             return interaction.reply({ content: "Kayıtsız rolü sunucuda bulunamadı (silinmiş olabilir)!", ephemeral: true });
         }
 
-        if (getUser.roles.highest.position >= interaction.member.roles.highest.position) {
-            return interaction.reply({ content: "Kendini ya da kendinden üst yetkilileri kayıt edemezsin!" });
+        if (
+            interaction.user.id !== interaction.guild.ownerId &&
+            getUser.roles.highest.position >= interaction.member.roles.highest.position
+        ) {
+            return interaction.reply({ content: "Kendini ya da kendinden üst yetkilileri kayıt edemezsin!", ephemeral: true });
         }
 
         let setName = getName[0].toUpperCase() + getName.slice(1);
