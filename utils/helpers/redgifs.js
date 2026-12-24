@@ -4,31 +4,31 @@ const API_BASE = "https://api.redgifs.com/v2";
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 const CATEGORY_CHOICES = [
-  { name: "Amateur", value: "amateur" },
-  { name: "Anal", value: "anal" },
-  { name: "Asian", value: "asian" },
-  { name: "Ass", value: "ass" },
-  { name: "BBW", value: "bbw" },
-  { name: "Big Ass", value: "big ass" },
-  { name: "Big Tits", value: "big tits" },
-  { name: "Blonde", value: "blonde" },
-  { name: "Blowjob", value: "blowjob" },
-  { name: "Boobs", value: "boobs" },
-  { name: "Brunette", value: "brunette" },
-  { name: "Cosplay", value: "cosplay" },
-  { name: "Cumshot", value: "cumshot" },
-  { name: "Ebony", value: "ebony" },
-  { name: "Feet", value: "feet" },
-  { name: "Hardcore", value: "hardcore" },
-  { name: "Latina", value: "latina" },
-  { name: "Lesbian", value: "lesbian" },
-  { name: "Lingerie", value: "lingerie" },
-  { name: "MILF", value: "milf" },
-  { name: "PAWG", value: "pawg" },
-  { name: "Petite", value: "petite" },
-  { name: "POV", value: "pov" },
-  { name: "Pussy", value: "pussy" },
-  { name: "Redhead", value: "redhead" },
+  { name: "Amateur", value: "Amateur" },
+  { name: "Anal", value: "Anal" },
+  { name: "Asian", value: "Asian" },
+  { name: "Ass", value: "Ass" },
+  { name: "BBW", value: "BBW" },
+  { name: "Big Ass", value: "Big Ass" },
+  { name: "Big Tits", value: "Big Tits" },
+  { name: "Blonde", value: "Blonde" },
+  { name: "Blowjob", value: "Blowjob" },
+  { name: "Boobs", value: "Boobs" },
+  { name: "Brunette", value: "Brunette" },
+  { name: "Cosplay", value: "Cosplay" },
+  { name: "Cumshot", value: "Cumshot" },
+  { name: "Ebony", value: "Ebony" },
+  { name: "Feet", value: "Feet" },
+  { name: "Hardcore", value: "Hardcore" },
+  { name: "Latina", value: "Latina" },
+  { name: "Lesbian", value: "Lesbian" },
+  { name: "Lingerie", value: "Lingerie" },
+  { name: "MILF", value: "MILF" },
+  { name: "PAWG", value: "PAWG" },
+  { name: "Petite", value: "Petite" },
+  { name: "POV", value: "POV" },
+  { name: "Pussy", value: "Pussy" },
+  { name: "Redhead", value: "Redhead" },
 ];
 
 const OPTIONS = [
@@ -64,9 +64,13 @@ async function getToken(forceRefresh = false) {
   return cachedToken;
 }
 
-async function searchMedia(query, mediaType) {
-  const params = { count: 25, order: "trending", type: mediaType };
-  if (query) params.search_text = query;
+async function searchMedia({ category, customQuery, mediaType }) {
+  const params = { count: 40, order: "trending", type: mediaType };
+  if (customQuery) {
+    params.search_text = customQuery;
+  } else if (category) {
+    params.tags = category;
+  }
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const token = await getToken(attempt === 1);
@@ -79,7 +83,17 @@ async function searchMedia(query, mediaType) {
           "User-Agent": "XenosBot/1.0",
         },
       });
-      return Array.isArray(data?.gifs) ? data.gifs : [];
+      const items = Array.isArray(data?.gifs) ? data.gifs : [];
+      if (category && !customQuery) {
+        const wanted = category.toLowerCase();
+        const exact = items.filter(
+          (item) =>
+            Array.isArray(item?.tags) &&
+            item.tags.some((t) => String(t).toLowerCase() === wanted)
+        );
+        if (exact.length) return exact;
+      }
+      return items;
     } catch (err) {
       if (attempt === 0 && err?.response?.status === 401) continue;
       throw err;
