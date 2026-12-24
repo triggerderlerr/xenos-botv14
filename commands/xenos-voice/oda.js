@@ -89,6 +89,7 @@ module.exports = {
     { name: "sahiplen", description: "Sahibi ayrılmış odayı sahiplenir.", type: 1 },
     { name: "bilgi", description: "Odanın anlık bilgilerini gösterir.", type: 1 },
     { name: "sil", description: "Özel odayı kalıcı olarak siler.", type: 1 },
+    { name: "ayarları-sıfırla", description: "Kayıtlı kişisel oda ayarlarını varsayılana sıfırlar.", type: 1 },
   ],
 
   run: async (client, interaction) => {
@@ -96,6 +97,11 @@ module.exports = {
     const { guild, member } = interaction;
 
     try {
+      if (sub === "ayarları-sıfırla") {
+        const res = tempVoice.resetUserPrefs(guild.id, member.id);
+        return interaction.reply({ content: res.message, ephemeral: true });
+      }
+
       if (sub === "bilgi") {
         const found = tempVoice.resolveMemberRoom(guild, member, { requireManage: false });
         if (!found.ok) return interaction.reply({ content: found.message, ephemeral: true });
@@ -114,31 +120,31 @@ module.exports = {
       const { channel, room } = found;
 
       if (sub === "kilitle") {
-        const res = await tempVoice.setRoomLock(guild, channel, room, true);
+        const res = await tempVoice.setRoomLock(guild, channel, room, true, member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "aç") {
-        const res = await tempVoice.setRoomLock(guild, channel, room, false);
+        const res = await tempVoice.setRoomLock(guild, channel, room, false, member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "gizle") {
-        const res = await tempVoice.setRoomHide(guild, channel, room, true);
+        const res = await tempVoice.setRoomHide(guild, channel, room, true, member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "göster") {
-        const res = await tempVoice.setRoomHide(guild, channel, room, false);
+        const res = await tempVoice.setRoomHide(guild, channel, room, false, member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "isim") {
-        const res = await tempVoice.renameRoom(guild, channel, room, interaction.options.getString("ad"));
+        const res = await tempVoice.renameRoom(guild, channel, room, interaction.options.getString("ad"), member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "limit") {
-        const res = await tempVoice.setRoomLimit(guild, channel, room, interaction.options.getInteger("sayı"));
+        const res = await tempVoice.setRoomLimit(guild, channel, room, interaction.options.getInteger("sayı"), member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "kalite") {
-        const res = await tempVoice.setRoomBitrate(guild, channel, room, interaction.options.getInteger("kbps"));
+        const res = await tempVoice.setRoomBitrate(guild, channel, room, interaction.options.getInteger("kbps"), member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "sil") {
@@ -156,15 +162,15 @@ module.exports = {
       }
 
       if (sub === "izin-ver") {
-        const res = await tempVoice.permitMember(guild, channel, room, target, "grant");
+        const res = await tempVoice.permitMember(guild, channel, room, target, "grant", member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "izin-kaldır") {
-        const res = await tempVoice.permitMember(guild, channel, room, target, "revoke");
+        const res = await tempVoice.permitMember(guild, channel, room, target, "revoke", member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "engelle") {
-        const res = await tempVoice.blockMember(guild, channel, room, target, "block");
+        const res = await tempVoice.blockMember(guild, channel, room, target, "block", member.id);
         return interaction.reply({ content: res.message, ephemeral: true });
       }
       if (sub === "at") {
