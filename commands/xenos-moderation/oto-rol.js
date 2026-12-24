@@ -64,7 +64,7 @@ module.exports = {
 
       db.set(key, role.id);
       return interaction.reply({
-        content: `Otorol <@&${role.id}> olarak ayarlandı. Artık sunucuya katılan üyelere (botlar hariç) otomatik verilecek.`,
+        content: `Otorol <@&${role.id}> olarak ayarlandı. Artık sunucuya katılan tüm üyelere (botlar dahil) otomatik verilecek.`,
         ephemeral: true,
       });
     }
