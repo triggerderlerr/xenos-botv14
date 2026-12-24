@@ -1,5 +1,5 @@
 const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
-const db = require("croxydb")
+const db = require("../../utils/database/kv")
 module.exports = {
   name: "reklam-engel",
   description: "Reklam Engel Sistemini Açıp Kapatırsın!",

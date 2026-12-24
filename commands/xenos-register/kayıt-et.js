@@ -1,5 +1,5 @@
 const { PermissionsBitField, EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require("discord.js");
-const db = require("croxydb");
+const db = require("../../utils/database/kv");
 const messages = require('../../utils/constants/messages');
 const register = require('../../utils/register-system');
 

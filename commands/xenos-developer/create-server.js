@@ -7,7 +7,7 @@ const {
 } = require("discord.js");
 const fs = require("fs").promises;
 const path = require("path");
-const db = require("croxydb");
+const db = require("../../utils/database/kv");
 const config = require("../../utils/constants/config.json");
 
 const DEFAULT_ICON_PATH = path.resolve(__dirname, "../../utils/constants/default-server-icon.png");

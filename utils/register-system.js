@@ -4,7 +4,7 @@ const {
   RoleSelectMenuBuilder, ChannelSelectMenuBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
-const db = require("croxydb");
+const db = require("./database/kv");
 const config = require("./constants/config.json");
 
 const RECORD_KEY = (guildId) => `kayıtkur_${guildId}`;

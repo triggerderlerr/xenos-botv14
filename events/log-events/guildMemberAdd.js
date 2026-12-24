@@ -9,7 +9,7 @@ const {
 
 const INTENTS = Object.values(GatewayIntentBits);
 const PARTIALS = Object.values(Partials);
-const db = require("croxydb");
+const db = require("../../utils/database/kv");
 const moment = require('moment');
 const messages = require('../../utils/constants/messages');
 const embedBuilder = require('../../utils/helpers/embeds');

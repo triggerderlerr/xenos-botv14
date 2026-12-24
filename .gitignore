@@ -15,6 +15,7 @@ npm-error.log*
 *.db
 *.sqlite
 *.json.tmp
+croxydb/
 
 # OS
 .DS_Store
