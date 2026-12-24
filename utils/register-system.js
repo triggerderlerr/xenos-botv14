@@ -558,11 +558,13 @@ async function runSetup(guild) {
     } catch {}
   }
 
-  // Teyit odası (kayıt kategorisi altında bul veya oluştur - tek adet)
-  const voiceChannels = [];
-  let vc = guild.channels.cache.find(c => c.name === names.teyit && c.isVoiceBased() && c.parentId === category.id);
-  if (!vc) {
-    vc = await guild.channels.create({
+  // Teyit odaları (kategoride mevcut ses kanalı varsa onu kullan, yoksa oluştur)
+  const existingVoice = [...guild.channels.cache.values()].filter(
+    c => c.isVoiceBased() && c.parentId === category.id
+  );
+  const voiceChannels = existingVoice.length ? existingVoice : [];
+  if (!voiceChannels.length) {
+    const vc = await guild.channels.create({
       name: names.teyit,
       type: ChannelType.GuildVoice,
       parent: category.id,
@@ -579,8 +581,8 @@ async function runSetup(guild) {
       reason: "Kayıt sistemi kurulumu"
     });
     createdChannels.push(vc.id);
+    voiceChannels.push(vc);
   }
-  voiceChannels.push(vc);
 
   // Kayıtsız rolü KAYIT dışındaki tüm kanalları göremesin
   for (const channel of guild.channels.cache.values()) {
