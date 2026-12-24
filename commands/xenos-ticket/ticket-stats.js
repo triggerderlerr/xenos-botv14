@@ -14,7 +14,7 @@ module.exports = {
 
     // Ticket istatistiklerini toplama
     members.forEach((member) => {
-      const handledTickets = db.get(`handledTickets_${member.id}`);
+      const handledTickets = db.get(`handledTickets_${interaction.guild.id}_${member.id}`);
       const totalResolved = handledTickets || 0;
 
       if (totalResolved > 0) {

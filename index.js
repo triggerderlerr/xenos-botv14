@@ -401,10 +401,11 @@ client.on("interactionCreate", async (interaction) => {
         try {
             await channel.send(`Bu destek <@${member.user.id}> tarafından çözüldü olarak kayıt edildi.`);
 
-            let handledTickets = db.get(`handledTickets_${member.id}`) || 0;
+            const ticketStatKey = `handledTickets_${interaction.guild.id}_${member.id}`;
+            let handledTickets = db.get(ticketStatKey) || 0;
             handledTickets += 1;
 
-            db.set(`handledTickets_${member.id}`, handledTickets);
+            db.set(ticketStatKey, handledTickets);
 
             db.set(`resolvedStatus_${channel.id}`, true);
 
