@@ -1,10 +1,9 @@
 const {
-  ChannelType, Client, REST, Routes, Collection, GatewayIntentBits, Partials, PermissionsBitField,
+  ChannelType, Client, Collection, GatewayIntentBits, Partials, PermissionsBitField,
   EmbedBuilder, ButtonBuilder, ActionRowBuilder, ButtonStyle
 } = require("discord.js");
 const path = require("path");
 const db = require("croxydb");
-const moment = require("moment");
 const { readdirSync } = require("fs");
 const fs = require("fs");
 
@@ -521,10 +520,6 @@ const backupFile = path.join(__dirname, "utils/channels.json");
 function loadBackup() {
     if (!fs.existsSync(backupFile)) return {};
     return JSON.parse(fs.readFileSync(backupFile, "utf-8"));
-}
-
-function saveBackup(data) {
-    fs.writeFileSync(backupFile, JSON.stringify(data, null, 2), "utf-8");
 }
 
 client.on("ready", async () => {
