@@ -15,31 +15,30 @@ module.exports = {
       });
     }
 
-    const query =
-      interaction.options.getString("arama")?.trim().slice(0, 50) ||
-      interaction.options.getString("kategori") ||
-      "";
+    const customQuery = interaction.options.getString("arama")?.trim().slice(0, 50) || "";
+    const category = interaction.options.getString("kategori") || "";
+    const label = customQuery || category;
 
     await interaction.deferReply();
 
     try {
-      const items = await searchMedia(query, "i");
-      if (!items.length) {
+      const items = await searchMedia({ category, customQuery, mediaType: "i" });
+      const withImage = items.filter(
+        (item) => item?.urls?.hd || item?.urls?.sd || item?.urls?.poster
+      );
+      if (!withImage.length) {
         return interaction.editReply(
-          query ? `\`${query}\` için resim bulunamadı.` : "Resim bulunamadı."
+          label ? `\`${label}\` için resim bulunamadı.` : "Resim bulunamadı."
         );
       }
 
-      const picked = items[Math.floor(Math.random() * items.length)];
-      const imageUrl = picked.urls?.hd || picked.urls?.sd || picked.urls?.poster;
-      if (!imageUrl) {
-        return interaction.editReply(`https://www.redgifs.com/watch/${picked.id}`);
-      }
+      const picked = withImage[Math.floor(Math.random() * withImage.length)];
+      const imageUrl = picked.urls.hd || picked.urls.sd || picked.urls.poster;
 
       const embed = new EmbedBuilder()
         .setColor("#2B2D31")
         .setImage(imageUrl)
-        .setFooter({ text: query ? `Kategori: ${query}` : "RedGifs" });
+        .setFooter({ text: label ? `Kategori: ${label}` : "RedGifs" });
       return interaction.editReply({ embeds: [embed] });
     } catch (err) {
       console.error("[redgifs-img]", err?.response?.data || err.message);

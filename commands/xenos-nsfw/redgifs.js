@@ -14,18 +14,17 @@ module.exports = {
       });
     }
 
-    const query =
-      interaction.options.getString("arama")?.trim().slice(0, 50) ||
-      interaction.options.getString("kategori") ||
-      "";
+    const customQuery = interaction.options.getString("arama")?.trim().slice(0, 50) || "";
+    const category = interaction.options.getString("kategori") || "";
+    const label = customQuery || category;
 
     await interaction.deferReply();
 
     try {
-      const items = await searchMedia(query, "g");
+      const items = await searchMedia({ category, customQuery, mediaType: "g" });
       if (!items.length) {
         return interaction.editReply(
-          query ? `\`${query}\` için GIF bulunamadı.` : "GIF bulunamadı."
+          label ? `\`${label}\` için GIF bulunamadı.` : "GIF bulunamadı."
         );
       }
       const picked = items[Math.floor(Math.random() * items.length)];
