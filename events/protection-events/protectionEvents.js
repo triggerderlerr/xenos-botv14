@@ -1,132 +1,140 @@
-const { EmbedBuilder } = require('discord.js');
+const { AuditLogEvent } = require("discord.js");
 const db = require("../../utils/database/kv");
-const fs = require('fs');
 
 module.exports = async (client) => {
-    let isBotUpdating = false;
-    const botCreatedChannels = new Set();
+  const updatingChannels = new Set();
+  const updatingGuilds = new Set();
+  const botCreatedChannels = new Set();
 
-    client.on('channelUpdate', async (oldChannel, newChannel) => {
-        const guildId = newChannel.guild.id;
-        if (!db.get(`channelGuard_${guildId}`)) return;
-        if (isBotUpdating) return;
+  const serializePerms = (channel) =>
+    [...channel.permissionOverwrites.cache.values()]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((p) => ({
+        id: p.id,
+        type: p.type,
+        allow: p.allow.bitfield.toString(),
+        deny: p.deny.bitfield.toString(),
+      }));
 
-        // İzin kontrolü
-        const oldPermissions = Array.from(oldChannel.permissionOverwrites.cache.map(perm => ({
-            id: perm.id,
-            type: perm.type,
-            allow: perm.allow.bitfield.toString(),
-            deny: perm.deny.bitfield.toString()
-        })));
-        
-        const newPermissions = Array.from(newChannel.permissionOverwrites.cache.map(perm => ({
-            id: perm.id,
-            type: perm.type,
-            allow: perm.allow.bitfield.toString(),
-            deny: perm.deny.bitfield.toString()
-        })));
+  client.on("channelUpdate", async (oldChannel, newChannel) => {
+    const guildId = newChannel.guild?.id;
+    if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
+    if (updatingChannels.has(newChannel.id)) return;
 
-        // İsim kontrolü
-        const nameChanged = oldChannel.name !== newChannel.name;
-        const permissionsChanged = JSON.stringify(oldPermissions) !== JSON.stringify(newPermissions);
+    const oldPerms = serializePerms(oldChannel);
+    const newPerms = serializePerms(newChannel);
+    const nameChanged = oldChannel.name !== newChannel.name;
+    const permsChanged = JSON.stringify(oldPerms) !== JSON.stringify(newPerms);
+    if (!nameChanged && !permsChanged) return;
 
-        if (permissionsChanged || nameChanged) {
-            try {
-                isBotUpdating = true;
+    updatingChannels.add(newChannel.id);
+    try {
+      if (permsChanged) {
+        await newChannel.permissionOverwrites.set(
+          oldPerms.map((p) => ({
+            id: p.id,
+            type: p.type,
+            allow: BigInt(p.allow),
+            deny: BigInt(p.deny),
+          }))
+        );
+      }
+      if (nameChanged) {
+        await newChannel.setName(oldChannel.name);
+      }
+    } catch (err) {
+      console.error("[channelGuard update]", err.message);
+    } finally {
+      updatingChannels.delete(newChannel.id);
+    }
+  });
 
-                if (permissionsChanged) {
-                    const permData = { 
-                        channelId: newChannel.id,
-                        permissions: oldPermissions,
-                        timestamp: Date.now()
-                    };
-                    await fs.promises.writeFile(`./channelPermissions_${newChannel.id}.json`, JSON.stringify(permData));
-                    await newChannel.permissionOverwrites.set(
-                        oldPermissions.map(perm => ({
-                            id: perm.id,
-                            type: perm.type,
-                            allow: BigInt(perm.allow),
-                            deny: BigInt(perm.deny)
-                        }))
-                    );
-                }
+  client.on("guildUpdate", async (oldGuild, newGuild) => {
+    const guildId = newGuild.id;
+    if (!db.get(`serverGuard_${guildId}`)) return;
+    if (updatingGuilds.has(guildId)) return;
 
-                if (nameChanged) {
-                    const nameData = { 
-                        channelId: newChannel.id,
-                        name: oldChannel.name,
-                        timestamp: Date.now()
-                    };
-                    await fs.promises.writeFile(`./channelName_${newChannel.id}.json`, JSON.stringify(nameData));
-                    await newChannel.setName(oldChannel.name);
-                }
-            } catch (err) {
-                console.error(err);
-            } finally {
-                isBotUpdating = false;
-            }
-        }
-    });
+    const nameChanged = oldGuild.name !== newGuild.name;
+    const iconChanged = oldGuild.icon !== newGuild.icon;
+    if (!nameChanged && !iconChanged) return;
 
-    client.on('guildUpdate', async (oldGuild, newGuild) => {
-        const guildId = newGuild.id;
-        if (!db.get(`serverGuard_${guildId}`)) return;
+    updatingGuilds.add(guildId);
+    try {
+      if (nameChanged) await newGuild.setName(oldGuild.name);
+      if (iconChanged) {
+        const iconURL = oldGuild.icon
+          ? oldGuild.iconURL({ size: 1024, extension: "png" })
+          : null;
+        await newGuild.setIcon(iconURL);
+      }
+    } catch (err) {
+      console.error("[serverGuard update]", err.message);
+    } finally {
+      updatingGuilds.delete(guildId);
+    }
+  });
 
-        if (oldGuild.name !== newGuild.name) {
-            await newGuild.setName(oldGuild.name);
-        }
+  client.on("roleDelete", async (role) => {
+    const guildId = role.guild?.id;
+    if (!guildId || !db.get(`roleGuard_${guildId}`)) return;
 
-        if (oldGuild.icon !== newGuild.icon) {
-            await newGuild.setIcon(oldGuild.icon);
-        }
-    });
+    try {
+      await role.guild.roles.create({
+        name: role.name,
+        color: role.color,
+        hoist: role.hoist,
+        position: role.position,
+        permissions: role.permissions,
+        mentionable: role.mentionable,
+      });
+    } catch (err) {
+      console.error("[roleGuard delete]", err.message);
+    }
+  });
 
-    client.on('roleDelete', async (role) => {
-        const guildId = role.guild.id;
-        if (!db.get(`roleGuard_${guildId}`)) return;
+  client.on("channelDelete", async (channel) => {
+    const guildId = channel.guild?.id;
+    if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
 
-        await role.guild.roles.create({
-            name: role.name,
-            color: role.color,
-            hoist: role.hoist,
-            position: role.position,
-            permissions: role.permissions,
-            mentionable: role.mentionable
-        });
-    });
+    try {
+      const newChannel = await channel.guild.channels.create({
+        name: channel.name,
+        type: channel.type,
+        topic: channel.topic,
+        nsfw: channel.nsfw,
+        parent: channel.parent,
+        permissionOverwrites: [...channel.permissionOverwrites.cache.values()].map(
+          (p) => ({
+            id: p.id,
+            type: p.type,
+            allow: p.allow,
+            deny: p.deny,
+          })
+        ),
+      });
+      botCreatedChannels.add(newChannel.id);
+      setTimeout(() => botCreatedChannels.delete(newChannel.id), 60000);
+    } catch (err) {
+      console.error("[channelGuard delete]", err.message);
+    }
+  });
 
-    client.on('channelDelete', async (channel) => {
-        const guildId = channel.guild?.id;
-        if (!guildId) return;
-        if (!db.get(`channelGuard_${guildId}`)) return;
+  client.on("channelCreate", async (channel) => {
+    const guildId = channel.guild?.id;
+    if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
+    if (botCreatedChannels.has(channel.id)) return;
 
-        try {
-            const newChannel = await channel.guild.channels.create({
-                name: channel.name,
-                type: channel.type,
-                topic: channel.topic,
-                nsfw: channel.nsfw,
-                parent: channel.parent,
-                permissionOverwrites: Array.from(channel.permissionOverwrites.cache.map(perm => ({
-                    id: perm.id,
-                    type: perm.type,
-                    allow: perm.allow,
-                    deny: perm.deny
-                })))
-            });
-            botCreatedChannels.add(newChannel.id);
-            setTimeout(() => botCreatedChannels.delete(newChannel.id), 60000);
-        } catch (error) {
-            console.error(error);
-        }
-    });
-
-    client.on('channelCreate', async (channel) => {
-        const guildId = channel.guild?.id;
-        if (!guildId) return;
-        if (botCreatedChannels.has(channel.id)) return;
-        if (!db.get(`channelGuard_${guildId}`)) return;
-
-        await channel.delete().catch(() => {});
-    });
+    try {
+      const logs = await channel.guild
+        .fetchAuditLogs({ type: AuditLogEvent.ChannelCreate, limit: 1 })
+        .catch(() => null);
+      const entry = logs?.entries?.first();
+      if (entry && entry.target?.id === channel.id && entry.executor?.id === client.user.id) {
+        return;
+      }
+      await channel.delete().catch(() => {});
+    } catch (err) {
+      console.error("[channelGuard create]", err.message);
+    }
+  });
 };

@@ -4,9 +4,8 @@ const messages = require('../../utils/constants/messages');
 const embedBuilder = require("../../utils/helpers/embeds");
 
 module.exports = async (client, oldMessage, newMessage) => {
-  if (!oldMessage.guild) return;
+  if (!oldMessage?.guild || !newMessage?.guild) return;
 
-  // Log durumu kapalıysa hiçbir kontrol yapma
   if (db.get(`logdurum_${oldMessage.guild.id}`) !== "açık") return;
 
   const logchannel = db.get(`logchannels_${oldMessage.guild.id}`);
@@ -14,13 +13,14 @@ module.exports = async (client, oldMessage, newMessage) => {
   if (!kanal) return;
 
   if (newMessage.guild.id !== oldMessage.guild.id) return;
-  if (newMessage.author.bot) return;
-  if (!oldMessage.author) return;
+  if (newMessage.author?.bot || !oldMessage.author) return;
 
-  await kanal.send({
-    embeds: [
-      embedBuilder.messageU(client, oldMessage, newMessage),
-      embedBuilder.messageUN(client, oldMessage, newMessage),
-    ],
-  });
+  await kanal
+    .send({
+      embeds: [
+        embedBuilder.messageU(client, oldMessage, newMessage),
+        embedBuilder.messageUN(client, oldMessage, newMessage),
+      ],
+    })
+    .catch(() => {});
 };
