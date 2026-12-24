@@ -30,13 +30,27 @@ async function welcomeRegister(interaction, member, cinsiyet) {
   }
   if (!kayıtsız) throw new Error("Kayıtsız rolü ayarlanmamış!");
 
+  const roleObj = rol ? guild.roles.cache.get(rol) : null;
+  const kayitsizObj = kayıtsız ? guild.roles.cache.get(kayıtsız) : null;
+  if (cinsiyet !== "üye" && !roleObj) {
+    throw new Error(`${cinsiyet === "kadın" ? "Kız" : "Erkek"} rolü sunucuda bulunamadı (silinmiş olabilir)!`);
+  }
+  if (!kayitsizObj) throw new Error("Kayıtsız rolü sunucuda bulunamadı (silinmiş olabilir)!");
+
   const isim = interaction.fields.getTextInputValue(NAME_INPUT);
   if (!isim.trim().match(/^[a-zA-ZÇĞİÖŞÜçğıöşü]{2,}$/)) throw new Error("Geçerli bir isim girmelisin!");
   const setName = isim.trim()[0].toUpperCase() + isim.trim().slice(1).toLowerCase();
 
-  await member.setNickname(setName).catch(() => {});
-  if (cinsiyet !== "üye" && rol) await member.roles.add(rol).catch(() => {});
-  await member.roles.remove(kayıtsız).catch(() => {});
+  const warnings = [];
+  await member.setNickname(setName).catch((e) => warnings.push(`İsim değiştirilemedi: ${e.message}`));
+  if (roleObj) {
+    await member.roles.add(roleObj).catch((e) => {
+      throw new Error(`Rol verilemedi (@${roleObj.name}): ${e.message}`);
+    });
+  } else if (cinsiyet === "üye" && rol) {
+    warnings.push("Kayıtlı üye rolü sunucuda bulunamadı (silinmiş olabilir).");
+  }
+  await member.roles.remove(kayitsizObj).catch((e) => warnings.push(`Kayıtsız rolü alınamadı: ${e.message}`));
 
   const stat = db.get(`kayitstat_${guild.id}`) || { erkek: 0, kadın: 0, üye: 0, toplam: 0 };
   if (cinsiyet === "kadın") stat.kadın++;
@@ -61,7 +75,7 @@ async function welcomeRegister(interaction, member, cinsiyet) {
       `• Kayıt edilen **kullanıcı**: <@${member.user.id}>\n` +
       `• Kayıt işleminde **verilen isim**: ${setName}\n` +
       `• Kayıt işleminde **alınan rol**: <@&${kayıtsız}>` +
-      (cinsiyet !== "üye" && rol ? `\n• Kayıt işleminde **verilen rol**: <@&${rol}>` : "")
+      (roleObj ? `\n• Kayıt işleminde **verilen rol**: <@&${roleObj.id}>` : "")
     )
     .setFooter({ text: `Teyit eden : ${interaction.user.tag}` })
     .setTimestamp();
@@ -69,7 +83,8 @@ async function welcomeRegister(interaction, member, cinsiyet) {
 
   if (kayıtkanal) guild.channels.cache.get(kayıtkanal)?.send({ embeds: [embed] }).catch(() => {});
 
-  return { message: `✅ <@${member.user.id}> **${setName}** olarak kaydedildi.` };
+  const warnText = warnings.length ? `\n⚠️ ${warnings.join(" | ")}` : "";
+  return { message: `✅ <@${member.user.id}> **${setName}** olarak kaydedildi.${warnText}` };
 }
 
 module.exports = (client) => {
