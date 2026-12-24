@@ -280,7 +280,6 @@ function registerTicketHandler(client) {
 
     if (customId === "close_ticket") {
       try {
-        db.delete(`resolvedStatus_${channel.id}`);
         await channel.delete();
       } catch (err) {
         console.error("[ticket close]", err.message);

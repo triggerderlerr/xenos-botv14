@@ -28,6 +28,19 @@ module.exports = {
       return interaction.reply({ content: "Bu kullanıcıya işlem uygulayamazsın.", ephemeral: true });
     }
 
+    const target = await interaction.guild.members.fetch(id).catch(() => null);
+    if (target) {
+      if (
+        interaction.user.id !== interaction.guild.ownerId &&
+        target.roles.highest.position >= interaction.member.roles.highest.position
+      ) {
+        return interaction.reply({ content: "Kendinden üst veya eşit yetkideki bir kullanıcıyı yasaklayamazsın.", ephemeral: true });
+      }
+      if (!target.bannable) {
+        return interaction.reply({ content: "Botun yetkisi bu kullanıcıyı yasaklamak için yetersiz.", ephemeral: true });
+      }
+    }
+
     try {
       await interaction.guild.members.ban(id, { reason: `Forceban: ${interaction.user.tag}` });
       return interaction.reply({ content: `\`${id}\` ID'li kullanıcı yasaklandı.` });

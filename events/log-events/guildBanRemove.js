@@ -1,16 +1,13 @@
-const { EmbedBuilder } = require('discord.js');
 const db = require("../../utils/database/kv");
-const messages = require('../../utils/constants/messages');
 const embedBuilder = require("../../utils/helpers/embeds");
 
-module.exports = async (client, member, reason) => {
-	if (!member?.guild) return;
-	if (db.get(`logdurum_${member.guild.id}`) !== 'açık') return;
-	const logchannel = db.get(`logchannels_${member.guild.id}`);
-	const kanal = member.guild.channels.cache.get(logchannel);
-	if (!kanal) return;
-	await kanal.send({
-		embeds: [embedBuilder.guildBR(client, member, reason)],
-	}).catch(() => {});
+module.exports = async (client, ban) => {
+  if (!ban?.guild) return;
+  if (db.get(`logdurum_${ban.guild.id}`) !== "açık") return;
+  const logchannel = db.get(`logchannels_${ban.guild.id}`);
+  const kanal = ban.guild.channels.cache.get(logchannel);
+  if (!kanal) return;
+  await kanal.send({
+    embeds: [embedBuilder.guildBR(client, ban)],
+  }).catch(() => {});
 };
- 

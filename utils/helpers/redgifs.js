@@ -102,4 +102,4 @@ async function searchMedia({ category, customQuery, mediaType }) {
   return [];
 }
 
-module.exports = { CATEGORY_CHOICES, OPTIONS, searchMedia };
+module.exports = { OPTIONS, searchMedia };

@@ -1,10 +1,8 @@
-const { EmbedBuilder } = require('discord.js');
 const db = require("../../utils/database/kv");
-const messages = require('../../utils/constants/messages');
 const embedBuilder = require("../../utils/helpers/embeds");
 
 module.exports = async (client, message) => {
-  if (!message?.guild || message.author?.bot) return;
+  if (!message?.guild || !message.author || message.author.bot) return;
 
   const logdurum = db.get(`logdurum_${message.guild.id}`);
   if (logdurum !== "açık") return;

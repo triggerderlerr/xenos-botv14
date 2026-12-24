@@ -76,7 +76,6 @@ async function handleBackupAutocomplete(interaction) {
 
 module.exports = {
   isValidBackupId,
-  getBackupKey,
   getBackup,
   saveBackup,
   deleteBackup,

@@ -1,4 +1,3 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
 const mapping = {
     ' ': '   ',
     '0': ':zero:',

@@ -1,4 +1,4 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 
 module.exports = {
     name: "sil",

@@ -10,7 +10,6 @@ const kvSchema = new mongoose.Schema(
 
 const KV = mongoose.models.KV || mongoose.model("KV", kvSchema);
 const cache = new Map();
-let initialized = false;
 
 async function init() {
   if (mongoose.connection.readyState !== 1) {
@@ -22,7 +21,6 @@ async function init() {
   for (const doc of docs) {
     cache.set(doc.key, doc.value);
   }
-  initialized = true;
   console.log(`[✅] MongoDB KV cache yüklendi (${cache.size} kayıt)`);
 }
 
@@ -44,7 +42,6 @@ function persistDelete(key) {
 
 const db = {
   init,
-  isReady: () => initialized,
   get(key) {
     return cache.get(String(key));
   },

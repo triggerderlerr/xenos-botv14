@@ -1,6 +1,5 @@
-const { PermissionsBitField, EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require("discord.js");
+const { PermissionsBitField, EmbedBuilder } = require("discord.js");
 const db = require("../../utils/database/kv");
-const messages = require('../../utils/constants/messages');
 const register = require('../../utils/register-system');
 
 module.exports = {

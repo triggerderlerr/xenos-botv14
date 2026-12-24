@@ -1,6 +1,4 @@
-const { EmbedBuilder } = require('discord.js');
 const db = require("../../utils/database/kv");
-const messages = require('../../utils/constants/messages');
 const embedBuilder = require("../../utils/helpers/embeds");
 
 module.exports = async (client, oldEmoji, newEmoji) => {

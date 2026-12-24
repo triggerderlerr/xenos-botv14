@@ -19,39 +19,39 @@ module.exports = {
         },
     ],
     run: async (client, interaction, args) => {
-        if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageRoles)) {
-            return interaction.reply({ content: "Rolleri Yönet Yetkin Yok!", ephemeral: true });
+        if (
+            !interaction.member.permissions.has(PermissionsBitField.Flags.ManageEmojisAndStickers) &&
+            !interaction.member.permissions.has(PermissionsBitField.Flags.Administrator)
+        ) {
+            return interaction.reply({ content: "Emojileri ve Çıkartmaları Yönet yetkin yok!", ephemeral: true });
         }
 
         let URL = interaction.options.getString('url');
         const name = interaction.options.getString('name');
 
-        // URL'nin geçerliliğini kontrol et
         if (!URL.startsWith('https')) {
             return interaction.reply({ content: "Geçersiz URL. Lütfen geçerli bir URL girin.", ephemeral: true });
         }
 
-        // Parametreleri kaldır ve hareketlilik kontrolü yap
-        const isAnimated = URL.includes('animated=true'); // Hareketli emoji kontrolü
-        URL = URL.split('?')[0]; // "?" ile başlayan kısmı keser
+        const isAnimated = URL.includes('animated=true');
+        URL = URL.split('?')[0];
 
-        // Eğer .webp uzantılıysa ve animated=true içeriyorsa, uzantıyı .gif ile değiştir
         if (isAnimated && URL.endsWith('.webp')) {
             URL = URL.replace('.webp', '.gif');
         }
 
-        // Emoji türünü belirleme
         const emojiType = isAnimated ? "Hareketli" : "Statik";
+
+        await interaction.deferReply();
 
         try {
             const emoji = await interaction.guild.emojis.create({ attachment: URL, name: name });
-            return interaction.reply({ 
-                content: `Emoji başarıyla oluşturuldu: ${emoji}\nTür: ${emojiType}`, 
-                ephemeral: false 
+            return interaction.editReply({
+                content: `Emoji başarıyla oluşturuldu: ${emoji}\nTür: ${emojiType}`,
             });
         } catch (error) {
             console.error(error);
-            return interaction.reply({ content: "Hata: Emoji oluşturulamadı.", ephemeral: true });
+            return interaction.editReply({ content: "Hata: Emoji oluşturulamadı." });
         }
     }
 };

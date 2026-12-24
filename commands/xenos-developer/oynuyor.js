@@ -1,7 +1,5 @@
-const { PermissionsBitField, ActivityType, EmbedBuilder } = require("discord.js");
-const db = require("../../utils/database/kv")
+const { ActivityType } = require("discord.js");
 const config = require('../../utils/constants/config.json');
-const messages = require('../../utils/constants/messages');
 
 module.exports = {
     name:"oynuyor",

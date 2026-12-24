@@ -32,41 +32,41 @@ module.exports = {
         const işlem = interaction.options.getString("işlem");
         const rol = interaction.options.getRole('rol');
 
-        // Hiyerarşi kontrolü
+        if (rol.id === interaction.guild.id || rol.managed) {
+            return interaction.reply({ content: "Bu rol toplu olarak verilemez veya alınamaz.", ephemeral: true });
+        }
+
         const botHighest = interaction.guild.members.me.roles.highest;
         if (rol.position >= botHighest.position) {
             return interaction.reply({ content: `<@&${rol.id}> rolü bot'un en yüksek rolünün üstünde! Bot bu rolü yönetemez.`, ephemeral: true });
         }
-        if (rol.position >= interaction.member.roles.highest.position) {
+        if (interaction.user.id !== interaction.guild.ownerId && rol.position >= interaction.member.roles.highest.position) {
             return interaction.reply({ content: `<@&${rol.id}> rolü kendi en yüksek rolünün üstünde! Daha alt bir rol seç.`, ephemeral: true });
         }
 
         let successCount = 0;
         let failureCount = 0;
 
-        // Roller dağıtılıyor veya alınıyor mesajı gönder
         await interaction.reply(`${işlem === 'ver' ? "Roller dağıtılıyor..." : "Roller alınıyor..."}`);
 
-        // Her üye için işlem yap
-        const members = await interaction.guild.members.fetch(); // Tüm üyeleri al
+        const members = await interaction.guild.members.fetch();
 
         for (const member of members.values()) {
             try {
                 if (işlem === 'ver') {
-                    await member.roles.add(rol); // Roller veriliyor
+                    await member.roles.add(rol);
                 } else {
-                    await member.roles.remove(rol); // Roller alınıyor
+                    await member.roles.remove(rol);
                 }
-                successCount++; // Başarı sayısını artır
+                successCount++;
             } catch (error) {
-                failureCount++; // Hata sayısını artır
-                console.error(`Üyeden rol alınırken/sızılırken hata: ${error}`);
+                failureCount++;
+                console.error(`Üyeden rol alınırken/verilirken hata: ${error}`);
             }
         }
 
-        // Embed mesajı oluştur
         const embed = new EmbedBuilder()
-            .setColor("#0099ff")
+            .setColor("#2B2D31")
             .setTitle("Rol İşlemi Tamamlandı")
             .setDescription(`${işlem === 'ver' ? "Roller başarıyla verildi!" : "Roller başarıyla alındı!"}`)
             .addFields(
