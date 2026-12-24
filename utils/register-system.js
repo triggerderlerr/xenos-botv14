@@ -260,8 +260,7 @@ function mainRows() {
 
   const row2 = new ActionRowBuilder().addComponents(
     makeButton(BTN.kanal, "Kanal", ButtonStyle.Secondary),
-    makeButton(BTN.gif, "GIF", ButtonStyle.Secondary),
-    makeButton(BTN.sayfa, "Sayfa", ButtonStyle.Secondary)
+    makeButton(BTN.gif, "GIF", ButtonStyle.Secondary)
   );
 
   const row3 = new ActionRowBuilder().addComponents(
