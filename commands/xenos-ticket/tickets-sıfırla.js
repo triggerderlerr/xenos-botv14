@@ -17,7 +17,7 @@ module.exports = {
 
     const members = interaction.guild.members.cache;
     for (const member of members.values()) {
-      db.delete(`handledTickets_${member.id}`);
+      db.delete(`handledTickets_${interaction.guild.id}_${member.id}`);
     }
 
     const embed = new EmbedBuilder()
