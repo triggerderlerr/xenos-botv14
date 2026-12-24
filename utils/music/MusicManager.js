@@ -95,51 +95,9 @@ class MusicManager {
     }
   }
 
-  // Çerez kaynağı önceliği: YT_COOKIES / YT_COOKIES_B64 ortam değişkeni (Render) -> cookies.txt
-  getCookiePath() {
-    if (this._cookieFileCache !== undefined) return this._cookieFileCache;
-
-    let raw = process.env.YT_COOKIES || '';
-    if (!raw && process.env.YT_COOKIES_B64) {
-      try { raw = Buffer.from(process.env.YT_COOKIES_B64, 'base64').toString('utf8'); } catch (_) {}
-    }
-
-    if (raw && raw.trim()) {
-      try {
-        raw = raw.replace(/\\n/g, '\n').replace(/\r\n/g, '\n');
-        if (!/^# (Netscape )?HTTP Cookie File/m.test(raw)) {
-          raw = '# Netscape HTTP Cookie File\n' + raw;
-        }
-        const tmpFile = path.join(require('os').tmpdir(), 'xenos-yt-cookies.txt');
-        fs.writeFileSync(tmpFile, raw, { mode: 0o600 });
-        console.log('[MUSIC] YouTube çerezleri ortam değişkeninden yüklendi.');
-        this._cookieFileCache = tmpFile;
-        return tmpFile;
-      } catch (e) {
-        console.error('[MUSIC] Çerez dosyası yazılamadı:', e.message);
-      }
-    }
-
-    const possiblePaths = [
-      path.join(__dirname, '../../cookies.txt'),
-      path.join(__dirname, '../cookies.txt'),
-      path.join(process.cwd(), 'cookies.txt')
-    ];
-    for (const p of possiblePaths) {
-      if (fs.existsSync(p)) {
-        this._cookieFileCache = p;
-        return p;
-      }
-    }
-    this._cookieFileCache = null;
-    return null;
-  }
-
-  // Tüm yt-dlp çağrılarında ortak argümanlar (çerez + isteğe bağlı proxy)
+  // Tüm yt-dlp çağrılarında ortak argümanlar (isteğe bağlı proxy)
   getCommonArgs() {
     const args = [];
-    const cookieFile = this.getCookiePath();
-    if (cookieFile) args.push('--cookies', cookieFile);
     if (process.env.YTDLP_PROXY) args.push('--proxy', process.env.YTDLP_PROXY);
     return args;
   }
@@ -323,37 +281,6 @@ class MusicManager {
         } catch (e) {
           reject(e);
         }
-      });
-    });
-  }
-
-  // Doğrudan ses URL'sini al
-  async getDirectAudioUrl(targetUrl) {
-    await this.initPromise;
-
-    return new Promise((resolve, reject) => {
-      const args = [
-        targetUrl,
-        '-g',
-        '-f', 'bestaudio[protocol=https]/ba/b',
-        '--no-warnings'
-      ];
-
-      args.push(...this.getCommonArgs());
-
-      const proc = spawn(this.binaryPath, args);
-      let stdout = '';
-      let stderr = '';
-
-      proc.stdout.on('data', chunk => { stdout += chunk; });
-      proc.stderr.on('data', chunk => { stderr += chunk; });
-
-      proc.on('close', code => {
-        const directUrl = stdout.trim().split('\n')[0];
-        if (code !== 0 || !directUrl) {
-          return reject(new Error(stderr.trim() || 'Ses akış URLsi alınamadı.'));
-        }
-        resolve(directUrl.trim());
       });
     });
   }

@@ -21,7 +21,7 @@ module.exports = {
       });
     }
 
-    const payload = register.renderPage(interaction.guild, register.PAGES.AYARLAR);
+    const payload = register.renderPage(interaction.guild);
     await interaction.reply(payload);
     const msg = await interaction.fetchReply().catch(() => null);
     if (msg) {

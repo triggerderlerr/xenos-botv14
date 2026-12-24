@@ -5,7 +5,6 @@ const {
   ModalBuilder, TextInputBuilder, TextInputStyle
 } = require("discord.js");
 const db = require("./database/kv");
-const config = require("./constants/config.json");
 
 const RECORD_KEY = (guildId) => `kayıtkur_${guildId}`;
 const PANEL_KEY = (guildId) => `kayitpanel_${guildId}`;
@@ -87,15 +86,7 @@ const BTN = {
   kaldir: "kayit_btn_kaldir",
   sifirla: "kayit_btn_sifirla",
   yenile: "kayit_btn_yenile",
-  geri: "kayit_btn_geri",
-  ileri: "kayit_btn_ileri",
-  sayfa: "kayit_btn_sayfa",
   cancel: "kayit_btn_iptal"
-};
-
-const PAGES = {
-  AYARLAR: 1,
-  ALTYAPI: 2
 };
 
 // Rol seçici alanları: buton değeri -> db anahtarı
@@ -127,19 +118,6 @@ const DISPLAY = [
 
 const isInstalled = (guildId) => !!db.get(RECORD_KEY(guildId));
 
-const getPage = (guildId) => {
-  const ref = db.get(PANEL_KEY(guildId));
-  return ref && ref.sayfa ? ref.sayfa : PAGES.AYARLAR;
-};
-
-const setPage = (guildId, page) => {
-  const ref = db.get(PANEL_KEY(guildId));
-  if (ref) {
-    ref.sayfa = page;
-    db.set(PANEL_KEY(guildId), ref);
-  }
-};
-
 function valueLine(guild, key) {
   const value = db.get(`${key}_${guild.id}`);
   if (!value) return "—";
@@ -170,18 +148,6 @@ function buildPanelEmbed(guild) {
     )
     .addFields({ name: "İstatistik", value: statText })
     .setTimestamp();
-}
-
-function buildAltyapiEmbed(guild) {
-  return buildPanelEmbed(guild);
-}
-
-function buildPageEmbed(guild) {
-  return buildPanelEmbed(guild);
-}
-
-function pageRows() {
-  return mainRows();
 }
 
 function renderPage(guild) {
@@ -346,84 +312,8 @@ async function refreshPanel(guild) {
     return false;
   }
 
-  const page = ref.sayfa || PAGES.AYARLAR;
-  await msg.edit(renderPage(guild, page)).catch(() => {});
+  await msg.edit(renderPage(guild)).catch(() => {});
   return true;
-}
-
-// ---------------- HOŞGELDİN EMBED EMOJİLERİ ----------------
-// Sunucuya özel benzersiz isimle emojileri indirip oluşturur, ID'lerini db'ye kaydeder.
-const WELCOME_EMOJI_DB = (guildId, type) => `wlcEmoji_${guildId}_${type}`;
-
-async function ensureWelcomeEmojis(guild) {
-  const types = ["arrow", "verify", "infinity"];
-  const sources = types.map(t => ({ type: t, url: config.welcomeEmojis?.[t] }));
-  const results = {};
-
-  // Hızlı kontrol: üçü de zaten kuruluysa hiçbir istek/fetch atma
-  let allReady = true;
-  for (const src of sources) {
-    const stored = db.get(WELCOME_EMOJI_DB(guild.id, src.type));
-    if (!src.url || !(stored && guild.emojis.cache.has(stored))) {
-      allReady = false;
-      break;
-    }
-  }
-  if (allReady) {
-    for (const src of sources) results[src.type] = db.get(WELCOME_EMOJI_DB(guild.id, src.type));
-    return results;
-  }
-
-  for (const src of sources) {
-    const dbKey = WELCOME_EMOJI_DB(guild.id, src.type);
-
-    // 1) db'de kayıtlı emoji varsa ve hâlâ duruyorsa kullan
-    const stored = db.get(dbKey);
-    if (stored && guild.emojis.cache.has(stored)) {
-      results[src.type] = stored;
-      continue;
-    }
-
-    // 2) URL yoksa atla
-    if (!src.url) continue;
-
-    // 3) Aynı isimle zaten oluşturulmuş emoji varsa kullan (idempotent)
-    const name = `xn_${src.type}`;
-    const existing = guild.emojis.cache.find(e => e.name === name);
-    if (existing) {
-      db.set(dbKey, existing.id);
-      results[src.type] = existing.id;
-      continue;
-    }
-
-    // 4) CDN'den indir (animated emojiler .gif olarak çekilir) ve oluştur
-    try {
-      const res = await fetch(src.url);
-      const arrayBuffer = await res.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      const created = await guild.emojis.create({
-        name,
-        attachment: buffer,
-        reason: "Kayıt sistemi hoşgeldin emojileri"
-      });
-      db.set(dbKey, created.id);
-      results[src.type] = created.id;
-    } catch (e) {
-      console.log(`[EMOJI] ${src.type} oluşturulamadı: ${e.message}`);
-    }
-  }
-
-  return results;
-}
-
-// Embedde emoji kullanırken önce sunucuya özel emojiyi, yoksa config ismini dener
-async function findWelcomeEmoji(guild, type) {
-  const stored = db.get(WELCOME_EMOJI_DB(guild.id, type));
-  if (stored && guild.emojis.cache.has(stored)) return guild.emojis.cache.get(stored);
-
-  const configName = config[type] || null;
-  if (configName) return guild.emojis.cache.find(e => e.name === configName) || null;
-  return null;
 }
 
 // ---------------- KURULUM ----------------
@@ -617,8 +507,6 @@ async function runSetup(guild) {
     restricted
   });
 
-  const emojis = await ensureWelcomeEmojis(guild);
-
   // Kurulumda tüm kanal izinlerini yeniden uygula (mevcut kategori/kanal kullanılmışsa bile)
   // Böylece önceki sisteme ait eski izinler/roller üstüne yazılır.
   await syncPermissions(guild).catch(() => {});
@@ -632,7 +520,6 @@ async function runSetup(guild) {
     kategori: category,
     kanal: kayıtKanal,
     teyit: voiceChannels,
-    emojis,
     restrictedCount: restricted.length,
     createdRoleCount: createdRoles.length,
     createdChannelCount: createdChannels.length
@@ -818,21 +705,13 @@ module.exports = {
   setNames,
   getTypes,
   setTypes,
-  WELCOME_EMOJI_DB,
-  ensureWelcomeEmojis,
-  findWelcomeEmoji,
   BTN,
-  PAGES,
   roleFields,
   roleLabels,
   isInstalled,
   valueLine,
   buildPanelEmbed,
-  buildPageEmbed,
-  pageRows,
   renderPage,
-  getPage,
-  setPage,
   mainRows,
   roleSelectRow,
   channelSelectRow,
