@@ -5,9 +5,12 @@ const {
   ButtonStyle,
   ActionRowBuilder,
 } = require("discord.js");
-const axios = require("axios");
+const fs = require("fs").promises;
+const path = require("path");
 const db = require("croxydb");
 const config = require("../../utils/constants/config.json");
+
+const DEFAULT_ICON_PATH = path.resolve(__dirname, "../../utils/constants/default-server-icon.png");
 
 function extractRoleId(val) {
   if (!val) return null;
@@ -20,31 +23,10 @@ module.exports = {
   name: "create-server",
   description: "Public bir sunucu kurar!",
   type: 1,
-  options: [
-    {
-      name: "icon",
-      description: "Sunucu ikonu olarak ayarlanacak görsel (PNG/JPG/WEBP/GIF)",
-      type: 11, // ATTACHMENT
-      required: false,
-    },
-  ],
 
   run: async (client, interaction) => {
     if (interaction.user.id !== config.owner) {
       return interaction.reply({ content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true });
-    }
-
-    const iconAttachment = interaction.options.getAttachment("icon");
-    if (iconAttachment) {
-      const ct = String(iconAttachment.contentType || "").toLowerCase();
-      const name = String(iconAttachment.name || "").toLowerCase();
-      const isImage = ct.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/.test(name);
-      if (!isImage) {
-        return interaction.reply({
-          content: "❌ Geçersiz ikon dosyası! Lütfen bir görsel dosyası (PNG, JPG, WEBP veya GIF) seçin.",
-          ephemeral: true,
-        });
-      }
     }
 
     const guild = interaction.guild;
@@ -125,20 +107,15 @@ module.exports = {
         "#2ECC71"
       );
 
-      // Sunucu ikonu verilmişse görseli indirip base64 data URI olarak ayarla
-      // (discord.js 14.11'de imzalı CDN URL'leri doğrudan setIcon'da hata verebiliyor)
-      if (iconAttachment) {
-        try {
-          const resp = await axios.get(iconAttachment.url, { responseType: "arraybuffer", timeout: 15000 });
-          const rawMime = String(resp.headers["content-type"] || iconAttachment.contentType || "image/png").split(";")[0].trim().toLowerCase();
-          const mime = rawMime.startsWith("image/") ? rawMime : "image/png";
-          const dataUri = `data:${mime};base64,${Buffer.from(resp.data).toString("base64")}`;
-          await guild.setIcon(dataUri);
-          roleNotes.push("• Sunucu ikonu güncellendi");
-        } catch (err) {
-          console.error("[create-server] setIcon failed:", err);
-          roleNotes.push(`• Sunucu ikonu ayarlanamadı: ${err.message}`);
-        }
+      // Varsayılan sunucu ikonunu (utils/constants/default-server-icon.png) otomatik ayarla
+      try {
+        const iconBuf = await fs.readFile(DEFAULT_ICON_PATH);
+        const dataUri = `data:image/png;base64,${iconBuf.toString("base64")}`;
+        await guild.setIcon(dataUri);
+        roleNotes.push("• Varsayılan sunucu ikonu ayarlandı");
+      } catch (err) {
+        console.error("[create-server] setIcon failed:", err);
+        roleNotes.push(`• Sunucu ikonu ayarlanamadı: ${err.message}`);
       }
 
       // Mevcut kanalları temizle
