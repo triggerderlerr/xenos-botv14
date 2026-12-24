@@ -1,7 +1,5 @@
-const { Collection, EmbedBuilder } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
 const db = require("croxydb");
-const client = require("../../index");
-const moment = require("moment");
 const messages = require('../../utils/constants/messages');
 
 module.exports = async (client, interaction) => {

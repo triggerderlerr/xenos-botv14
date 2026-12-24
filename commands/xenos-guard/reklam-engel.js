@@ -31,7 +31,7 @@ module.exports = {
    
    if (bool === "kapat")  {
 
-       db.delete(`reklamengel_${interaction.guild.id}`, 'kapalı');
+       db.delete(`reklamengel_${interaction.guild.id}`);
        interaction.reply({embeds: [embed], allowedMentions: { repliedUser: false }})
 
        return
