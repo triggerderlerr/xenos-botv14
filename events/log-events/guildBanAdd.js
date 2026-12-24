@@ -4,11 +4,12 @@ const messages = require('../../utils/constants/messages');
 const embedBuilder = require("../../utils/helpers/embeds");
 
 module.exports = async (client, member, reason) => {
+	if (!member?.guild) return;
 	if (db.get(`logdurum_${member.guild.id}`) !== 'açık') return;
-	const logchannel = db.get(`logchannels_${member.guild.id}`)
-	const kanal = member.guild.channels.cache.get(logchannel)
+	const logchannel = db.get(`logchannels_${member.guild.id}`);
+	const kanal = member.guild.channels.cache.get(logchannel);
 	if (!kanal) return;
-  await kanal.send({
-    embeds: [embedBuilder.guildBA(client, member, reason)],
-  });
+	await kanal.send({
+		embeds: [embedBuilder.guildBA(client, member, reason)],
+	}).catch(() => {});
 };

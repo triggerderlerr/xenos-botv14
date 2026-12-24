@@ -1,21 +1,32 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 
 module.exports = {
   name: "kilitle",
-  description: "Bulunduğun Kanalı Kapatırsın/Açarsın!",
+  description: "Bulunduğun kanalı kilitler veya kilidini açar.",
   type: 1,
   options: [],
 
-  run: async (client, message, args, embed) => {
-    if (!message.member.permissions.has(PermissionsBitField.Flags.ManageChannels)) return message.reply({content: "Kanalları Yönet Yetkin Yok!", ephemeral: true});
-    
-    const channelPermissions = message.channel.permissionsFor(message.guild.id);
-    if (channelPermissions.has([PermissionsBitField.Flags.SendMessages])) {
-      message.channel.permissionOverwrites.edit(message.guild.id, { SendMessages: false });
-      message.reply( "Kanal kilitlendi!");
-    } else {
-      message.channel.permissionOverwrites.edit(message.guild.id, { SendMessages: true });
-      message.reply( "Kanal kilidi açıldı!");
+  run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageChannels)) {
+      return interaction.reply({ content: "Kanalları Yönet Yetkin Yok!", ephemeral: true });
     }
-  
-}};
+
+    const everyoneId = interaction.guild.id;
+    const overwrite = interaction.channel.permissionOverwrites.cache.get(everyoneId);
+    const isLocked = overwrite?.deny?.has(PermissionsBitField.Flags.SendMessages);
+
+    try {
+      await interaction.channel.permissionOverwrites.edit(everyoneId, {
+        SendMessages: isLocked ? null : false,
+      });
+      return interaction.reply({
+        content: isLocked ? "🔓 Kanal kilidi açıldı." : "🔒 Kanal kilitlendi.",
+      });
+    } catch {
+      return interaction.reply({
+        content: "Kanal izinleri güncellenemedi (bot yetkisi yetersiz olabilir).",
+        ephemeral: true,
+      });
+    }
+  },
+};

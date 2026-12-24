@@ -1,10 +1,35 @@
 const { AuditLogEvent } = require("discord.js");
 const db = require("../../utils/database/kv");
+const config = require("../../utils/constants/config.json");
 
 module.exports = async (client) => {
   const updatingChannels = new Set();
   const updatingGuilds = new Set();
   const botCreatedChannels = new Set();
+
+  const isTrustedExecutor = (guild, executorId) => {
+    if (!executorId) return false;
+    const botOwnerId = process.env.OWNER_ID || config.owner;
+    return (
+      executorId === client.user?.id ||
+      executorId === guild.ownerId ||
+      executorId === botOwnerId
+    );
+  };
+
+  async function isTrustedAction(guild, auditTypes, targetId) {
+    const types = Array.isArray(auditTypes) ? auditTypes : [auditTypes];
+    for (const type of types) {
+      const logs = await guild.fetchAuditLogs({ type, limit: 3 }).catch(() => null);
+      if (!logs?.entries) continue;
+      for (const entry of logs.entries.values()) {
+        if (Date.now() - entry.createdTimestamp > 10000) continue;
+        if (targetId && entry.target?.id && entry.target.id !== targetId) continue;
+        return isTrustedExecutor(guild, entry.executor?.id);
+      }
+    }
+    return false;
+  }
 
   const serializePerms = (channel) =>
     [...channel.permissionOverwrites.cache.values()]
@@ -26,6 +51,14 @@ module.exports = async (client) => {
     const nameChanged = oldChannel.name !== newChannel.name;
     const permsChanged = JSON.stringify(oldPerms) !== JSON.stringify(newPerms);
     if (!nameChanged && !permsChanged) return;
+
+    const auditTypes = [
+      AuditLogEvent.ChannelUpdate,
+      AuditLogEvent.ChannelOverwriteCreate,
+      AuditLogEvent.ChannelOverwriteUpdate,
+      AuditLogEvent.ChannelOverwriteDelete,
+    ];
+    if (await isTrustedAction(newChannel.guild, auditTypes, newChannel.id)) return;
 
     updatingChannels.add(newChannel.id);
     try {
@@ -58,6 +91,8 @@ module.exports = async (client) => {
     const iconChanged = oldGuild.icon !== newGuild.icon;
     if (!nameChanged && !iconChanged) return;
 
+    if (await isTrustedAction(newGuild, AuditLogEvent.GuildUpdate, newGuild.id)) return;
+
     updatingGuilds.add(guildId);
     try {
       if (nameChanged) await newGuild.setName(oldGuild.name);
@@ -77,6 +112,7 @@ module.exports = async (client) => {
   client.on("roleDelete", async (role) => {
     const guildId = role.guild?.id;
     if (!guildId || !db.get(`roleGuard_${guildId}`)) return;
+    if (await isTrustedAction(role.guild, AuditLogEvent.RoleDelete, role.id)) return;
 
     try {
       await role.guild.roles.create({
@@ -95,6 +131,7 @@ module.exports = async (client) => {
   client.on("channelDelete", async (channel) => {
     const guildId = channel.guild?.id;
     if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
+    if (await isTrustedAction(channel.guild, AuditLogEvent.ChannelDelete, channel.id)) return;
 
     try {
       const newChannel = await channel.guild.channels.create({
@@ -123,15 +160,9 @@ module.exports = async (client) => {
     const guildId = channel.guild?.id;
     if (!guildId || !db.get(`channelGuard_${guildId}`)) return;
     if (botCreatedChannels.has(channel.id)) return;
+    if (await isTrustedAction(channel.guild, AuditLogEvent.ChannelCreate, channel.id)) return;
 
     try {
-      const logs = await channel.guild
-        .fetchAuditLogs({ type: AuditLogEvent.ChannelCreate, limit: 1 })
-        .catch(() => null);
-      const entry = logs?.entries?.first();
-      if (entry && entry.target?.id === channel.id && entry.executor?.id === client.user.id) {
-        return;
-      }
       await channel.delete().catch(() => {});
     } catch (err) {
       console.error("[channelGuard create]", err.message);

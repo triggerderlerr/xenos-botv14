@@ -1,30 +1,46 @@
-const { CommandInteraction, Client, PermissionsBitField } = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
+
 module.exports = {
-    name:"nuke",
-    description: 'Kanalı Temizler Ve Yeniden Oluşturur',
-    type:1,
-    options:[],
+  name: "nuke",
+  description: "Kanalı temizler ve aynı ayarlarla yeniden oluşturur.",
+  type: 1,
+  options: [],
 
-/**
- * 
- * @param {Client} client 
- * @param {CommandInteraction} interaction 
- */
+  run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ManageChannels)) {
+      return interaction.reply({ content: "Bu komutu kullanabilmek için **Kanalları Yönet** yetkin yok.", ephemeral: true });
+    }
 
-    run: async (client, interaction) => {
+    const kanal = interaction.channel;
+    if (!kanal || typeof kanal.clone !== "function") {
+      return interaction.reply({ content: "Bu kanal türü yeniden oluşturulamaz.", ephemeral: true });
+    }
 
-        if(!interaction.member.permissions.has(PermissionsBitField.Flags.ManageChannels)) return interaction.reply({content: `Bu Komutu Kullanabilmek İçin Yetkin Yok`, ephemeral: true});
+    if (
+      interaction.guild.rulesChannelId === kanal.id ||
+      interaction.guild.publicUpdatesChannelId === kanal.id
+    ) {
+      return interaction.reply({
+        content: "Topluluk kuralları veya duyuru güncelleme kanalı silinemez.",
+        ephemeral: true,
+      });
+    }
 
-       let kanal = interaction.channel;
-       kanal.clone(kanal.name, {reason: "Yeniden Oluşturma"}).then(async knl => {
-           knl.setPosition(kanal.position);
-           kanal.delete();
-           knl.send(`Kanal Yeniden Oluşturuldu`).then( msg => {
-               setTimeout( function() {
-                   msg.delete();
-               },2000
-               )
-            })
-        })
-}
+    await interaction.reply({ content: "Kanal yeniden oluşturuluyor...", ephemeral: true });
+
+    try {
+      const pos = kanal.position;
+      const cloned = await kanal.clone({ reason: `Nuke: ${interaction.user.tag}` });
+      await cloned.setPosition(pos).catch(() => {});
+      await kanal.delete(`Nuke: ${interaction.user.tag}`);
+      const msg = await cloned.send("Kanal yeniden oluşturuldu.").catch(() => null);
+      if (msg) setTimeout(() => msg.delete().catch(() => {}), 3000);
+    } catch (err) {
+      console.error("[nuke]", err.message);
+      await interaction.followUp({
+        content: "Kanal yeniden oluşturulurken hata oluştu (yetki yetersiz olabilir).",
+        ephemeral: true,
+      }).catch(() => {});
+    }
+  },
 };
