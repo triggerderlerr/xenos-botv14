@@ -20,17 +20,17 @@ module.exports = async (client, member, reason) => {
     if (bot) member.guild.channels.cache.get(bot)?.setName(`🤖 Bot - ${member.guild.members.cache.filter(m => m.user && m.user.bot).size}`).catch(() => {});
   }
 
+  // Otorol: kayıt kanalı ayarlı olmasa da yeni gelen üyelere (botlar hariç) verilir
+  const otorolId = db.get(`otorol_${member.guild.id}`);
+  if (otorolId && !member.user?.bot && !member.roles.cache.has(otorolId)) {
+    member.roles.add(otorolId).catch(() => {});
+  }
+
   if (kayıtknl) {
-    const kayıtsızrol = db.get(`otorol_${member.guild.id}`);
     const kayıtkanal = db.get(`kayitkanal_${member.guild.id}`);
     const kayıtgif = db.get(`kayıtgif_${member.guild.id}`);
     const nickAktif = db.get(`nickAktif_${member.guild.id}`) !== false;
     const nickSablon = db.get(`nickSablon_${member.guild.id}`) || "Isim | Yaş";
-
-    // Kayıtsız rolünü ver - nickname/gif hataları rolü asla engellemesin
-    if (kayıtsızrol && !member.roles.cache.has(kayıtsızrol)) {
-      member.roles.add(kayıtsızrol).catch(() => {});
-    }
 
     // Otomatik isim verme açıksa şablona göre nickname ver (yer tutucular: {username}, {tag})
     if (nickAktif) {
