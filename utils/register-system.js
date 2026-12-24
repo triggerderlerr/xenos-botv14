@@ -78,6 +78,7 @@ const REGISTER_KEYS = (guildId) => [
 const BTN = {
   erkek: "kayit_btn_erkek",
   kadin: "kayit_btn_kadin",
+  uye: "kayit_btn_uye",
   otorol: "kayit_btn_otorol",
   yetkili: "kayit_btn_yetkili",
   kanal: "kayit_btn_kanal",
@@ -101,6 +102,7 @@ const PAGES = {
 const roleFields = {
   erkek: "erkek",
   kadin: "kadın",
+  uye: "üye",
   otorol: "otorol",
   yetkili: "kayityetkili"
 };
@@ -108,17 +110,19 @@ const roleFields = {
 const roleLabels = {
   erkek: "Erkek Rolü",
   kadin: "Kadın Rolü",
+  uye: "Üye Rolü",
   otorol: "Kayıtsız Rolü",
   yetkili: "Kayıt Yetkilisi"
 };
 
 const DISPLAY = [
-  { key: "erkek", label: "🧍 Erkek Rolü" },
-  { key: "kadın", label: "👩 Kadın Rolü" },
-  { key: "otorol", label: "🚻 Kayıtsız Rolü" },
-  { key: "kayityetkili", label: "🛡️ Kayıt Yetkilisi" },
-  { key: "kayitkanal", label: "📝 Kayıt Kanalı" },
-  { key: "kayıtgif", label: "🖼️ Kayıt Gif" }
+  { key: "erkek", label: "Erkek Rolü" },
+  { key: "kadın", label: "Kadın Rolü" },
+  { key: "üye", label: "Üye Rolü" },
+  { key: "otorol", label: "Kayıtsız Rolü" },
+  { key: "kayityetkili", label: "Kayıt Yetkilisi" },
+  { key: "kayitkanal", label: "Kayıt Kanalı" },
+  { key: "kayıtgif", label: "Kayıt GIF" }
 ];
 
 const isInstalled = (guildId) => !!db.get(RECORD_KEY(guildId));
@@ -254,6 +258,7 @@ function mainRows() {
   const row1 = new ActionRowBuilder().addComponents(
     makeButton(BTN.erkek, "Erkek", ButtonStyle.Secondary),
     makeButton(BTN.kadin, "Kadın", ButtonStyle.Secondary),
+    makeButton(BTN.uye, "Üye", ButtonStyle.Secondary),
     makeButton(BTN.otorol, "Kayıtsız", ButtonStyle.Secondary),
     makeButton(BTN.yetkili, "Yetkili", ButtonStyle.Secondary)
   );
