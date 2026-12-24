@@ -19,10 +19,31 @@ module.exports = {
   name: "create-server",
   description: "Public bir sunucu kurar!",
   type: 1,
+  options: [
+    {
+      name: "icon",
+      description: "Sunucu ikonu olarak ayarlanacak görsel (PNG/JPG/WEBP/GIF)",
+      type: 11, // ATTACHMENT
+      required: false,
+    },
+  ],
 
   run: async (client, interaction) => {
     if (interaction.user.id !== config.owner) {
       return interaction.reply({ content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true });
+    }
+
+    const iconAttachment = interaction.options.getAttachment("icon");
+    if (iconAttachment) {
+      const ct = String(iconAttachment.contentType || "").toLowerCase();
+      const name = String(iconAttachment.name || "").toLowerCase();
+      const isImage = ct.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/.test(name);
+      if (!isImage) {
+        return interaction.reply({
+          content: "❌ Geçersiz ikon dosyası! Lütfen bir görsel dosyası (PNG, JPG, WEBP veya GIF) seçin.",
+          ephemeral: true,
+        });
+      }
     }
 
     const guild = interaction.guild;
@@ -102,6 +123,17 @@ module.exports = {
         ["Kayit Yetkili", "Register Staff", "Kayıt Ekibi", "Kayit Ekibi", "Yetkili Register"],
         "#2ECC71"
       );
+
+      // Sunucu ikonu verilmişse ayarla (PNG/JPG/WEBP/GIF)
+      if (iconAttachment) {
+        try {
+          await guild.setIcon(iconAttachment.url);
+          roleNotes.push("• Sunucu ikonu güncellendi");
+        } catch (err) {
+          console.warn("[create-server] setIcon:", err.message);
+          roleNotes.push("• Sunucu ikonu ayarlanamadı (ManageGuild yetkisi veya görsel boyutunu kontrol edin)");
+        }
+      }
 
       // Mevcut kanalları temizle
       const existingChannels = await guild.channels.fetch();
