@@ -92,22 +92,20 @@ module.exports = {
         }
         await getUser.roles.remove(kayitsizObj).catch((e) => warnings.push(`Kayıtsız rolü alınamadı: ${e.message}`));
 
-        const sonsuz = await register.findWelcomeEmoji(interaction.guild, "infinity");
-        
+        const fields = [
+            { name: "Kullanıcı", value: `<@${getUser.id}>`, inline: true },
+            { name: "İsim", value: setName, inline: true },
+            { name: "Alınan Rol", value: `<@&${kayıtsız}>`, inline: true },
+        ];
+        if (roleObj) fields.push({ name: "Verilen Rol", value: `<@&${roleObj.id}>`, inline: true });
+
         const embed = new EmbedBuilder()
-            .setColor('Random')
-            .setThumbnail(cinsiyet === "kadın" ? 
-                "https://cdn.discordapp.com/attachments/1188118049887367168/1242067305362358302/Custom-Icon-Design-Flatastic-7-Female.512.png?ex=664c7cd2&is=664b2b52&hm=0bf5486b1664455a5b285ca35804458763bd0b92b89d255b19c3d39b45589114&" : 
-                cinsiyet === "üye" ?
-                "https://cdn.discordapp.com/attachments/1188118049887367168/1251222509811007568.webp?size=96&quality=lossless" :
-                "https://cdn.discordapp.com/attachments/1188118049887367168/1242065418621947975/male-symbol-blue-icon.png?ex=664c7b10&is=664b2990&hm=305860cea743814cda8dd232942cece77d54d5bd4008b21fef90bce43b77a98a&")
-            .setDescription(`${sonsuz} ‍ **${interaction.guild.name}** ‍ ${sonsuz}
-   
-   • Kayıt edilen **kullanıcı**: <@${getUser.id}>\n     
-   • Kayıt işleminde **verilen isim**: ${setName}\n
-   • Kayıt işleminde **alınan rol**: <@&${kayıtsız}>${roleObj ? `\n   • Kayıt işleminde **verilen rol**: <@&${roleObj.id}>` : ""}${warnings.length ? `\n\n⚠️ ${warnings.join(" | ")}` : ""}
-   `)
-            .setFooter({ text: `Komutu kullanan yetkili : ${interaction.user.tag}`, iconURL: `${interaction.user.displayAvatarURL({ dynamic: true })}` });
+            .setColor('#2B2D31')
+            .setAuthor({ name: "Kayıt Tamamlandı", iconURL: interaction.guild.iconURL({ dynamic: true }) || undefined })
+            .addFields(fields)
+            .setFooter({ text: `Yetkili: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
+            .setTimestamp();
+        if (warnings.length) embed.setDescription(`Uyarı: ${warnings.join(" | ")}`);
         if (kayıtgif) embed.setImage(`${kayıtgif}`);
 
         // Kayıt sayacı
