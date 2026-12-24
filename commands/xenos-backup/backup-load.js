@@ -1,6 +1,5 @@
 const { ChannelType, OverwriteType, PermissionsBitField } = require("discord.js");
-const fs = require("fs").promises;
-const { getSafeBackupPath, handleBackupAutocomplete } = require("../../utils/helpers/backup");
+const { isValidBackupId, getBackup, handleBackupAutocomplete } = require("../../utils/helpers/backup");
 
 const VOICE_TYPES = new Set([ChannelType.GuildVoice, ChannelType.GuildStageVoice]);
 const TEXT_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum]);
@@ -64,8 +63,7 @@ module.exports = {
     }
 
     const backupId = (interaction.options.getString("backup_id") || "").trim();
-    const backupPath = getSafeBackupPath(interaction.user.id, backupId);
-    if (!backupPath) {
+    if (!isValidBackupId(backupId)) {
       return interaction.reply({
         content: "❌ Geçersiz yedek ID'si.",
         ephemeral: true,
@@ -74,16 +72,13 @@ module.exports = {
 
     await interaction.deferReply({ ephemeral: true });
 
-    let backupData;
-    try {
-      const raw = await fs.readFile(backupPath, "utf8");
-      backupData = JSON.parse(raw);
-    } catch {
+    const backupData = getBackup(interaction.user.id, backupId);
+    if (!backupData) {
       return interaction.editReply("❌ Belirtilen ID'ye ait geçerli bir yedek bulunamadı!").catch(() => {});
     }
 
-    if (!backupData || !backupData.server) {
-      return interaction.editReply("❌ Yedek dosyası bozuk veya eksik!").catch(() => {});
+    if (!backupData.server) {
+      return interaction.editReply("❌ Yedek verisi bozuk veya eksik!").catch(() => {});
     }
 
     const guild = interaction.guild;

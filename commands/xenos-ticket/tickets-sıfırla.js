@@ -15,17 +15,16 @@ module.exports = {
       });
     }
 
-    const members = interaction.guild.members.cache;
-    for (const member of members.values()) {
-      db.delete(`handledTickets_${interaction.guild.id}_${member.id}`);
-    }
+    const prefix = `handledTickets_${interaction.guild.id}_`;
+    const entries = db.all().filter((e) => e.id.startsWith(prefix));
+    entries.forEach((e) => db.delete(e.id));
 
     const embed = new EmbedBuilder()
-      .setColor("#ff0000")
+      .setColor("#2B2D31")
       .setTitle("Destek İstatistikleri Sıfırlandı")
-      .setDescription("Tüm ticket istatistikleri başarıyla sıfırlandı.")
+      .setDescription(`Toplam **${entries.length}** kayıt temizlendi.`)
       .setTimestamp();
 
-    return interaction.reply({ embeds: [embed] });
+    return interaction.reply({ embeds: [embed], ephemeral: true });
   },
 };

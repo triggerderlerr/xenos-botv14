@@ -1,21 +1,28 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
+
 module.exports = {
-    name:"avatar",
-    description: 'Birinin Avatarına Bakarsın!',
-    type:1,
-    options: [
-        {
-            name:"user",
-            description:"Avatarına Bakmak İstediğin Kullanıcıyı Etiketle!",
-            type:6,
-            required:true
-        },
-      
-    ],
-  run: async(client, interaction) => {
+  name: "avatar",
+  description: "Birinin avatarını gösterir.",
+  type: 1,
+  options: [
+    {
+      name: "user",
+      description: "Avatarına bakmak istediğin kullanıcı (boş bırakırsan kendin)",
+      type: 6,
+      required: false,
+    },
+  ],
 
-    const user = interaction.options.getMember('user')
-   
-    interaction.reply(user.displayAvatarURL({ dynamic: true, size: 1024 }))
+  run: async (client, interaction) => {
+    const user = interaction.options.getUser("user") || interaction.user;
+    const url = user.displayAvatarURL({ size: 1024 });
 
-}};
+    const embed = new EmbedBuilder()
+      .setColor("#2B2D31")
+      .setTitle(user.username)
+      .setImage(url)
+      .setTimestamp();
+
+    return interaction.reply({ embeds: [embed] });
+  },
+};

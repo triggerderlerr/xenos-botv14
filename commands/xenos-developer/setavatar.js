@@ -7,6 +7,7 @@ module.exports = {
     name:"setgif",
     description: 'Bot\'un avatarını değiştirir!',
     type:1,
+    default_member_permissions: "0",
     options:[
         {
             name:"banner",
@@ -17,7 +18,7 @@ module.exports = {
       ],
   run: async(client, interaction, args) => {
 
-    if(!(interaction.user.id === config.owner)) return interaction.reply({content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true}) 
+    if(interaction.user.id !== (process.env.OWNER_ID || config.owner)) return interaction.reply({content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true}) 
     
        const { options } = interaction;
         const banner = options.getAttachment('banner');

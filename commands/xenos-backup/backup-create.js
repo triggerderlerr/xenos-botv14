@@ -1,7 +1,5 @@
 const { PermissionsBitField, EmbedBuilder, OverwriteType, ChannelType } = require("discord.js");
-const fs = require("fs").promises;
-const path = require("path");
-const { getUserBackupsDir } = require("../../utils/helpers/backup");
+const { saveBackup } = require("../../utils/helpers/backup");
 
 const MESSAGE_CHANNEL_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
 
@@ -18,11 +16,11 @@ module.exports = {
     },
     {
       name: "mesaj_sayisi",
-      description: "Her metin/duyuru kanalından yedeklenecek son mesaj sayısı (0-100, varsayılan 0)",
+      description: "Her metin/duyuru kanalından yedeklenecek son mesaj sayısı (0-50, varsayılan 0)",
       type: 4, // INTEGER
       required: false,
       min_value: 0,
-      max_value: 100,
+      max_value: 50,
     },
   ],
 
@@ -34,15 +32,10 @@ module.exports = {
       });
     }
 
-    const backupsDir = getUserBackupsDir(interaction.user.id);
-    if (!backupsDir) {
-      return interaction.reply({ content: "❌ Geçersiz kullanıcı ID.", ephemeral: true });
-    }
-
     try {
       const guild = interaction.guild;
       const backupName = (interaction.options.getString("isim") || `Yedek-${Date.now()}`).slice(0, 80);
-      const messageLimit = Math.min(100, Math.max(0, interaction.options.getInteger("mesaj_sayisi") || 0));
+      const messageLimit = Math.min(50, Math.max(0, interaction.options.getInteger("mesaj_sayisi") || 0));
 
       const makeEmbed = (color, title, roleState, channelState, extraFields = []) =>
         new EmbedBuilder()
@@ -57,7 +50,7 @@ module.exports = {
           );
 
       const progressMessage = await interaction.reply({
-        embeds: [makeEmbed("#0099ff", "🔄 Yedekleme İşlemi Başlatılıyor", "⏳ Bekliyor...", "⏳ Bekliyor...")],
+        embeds: [makeEmbed("#2B2D31", "🔄 Yedekleme İşlemi Başlatılıyor", "⏳ Bekliyor...", "⏳ Bekliyor...")],
         fetchReply: true,
       });
 
@@ -94,7 +87,7 @@ module.exports = {
       }
 
       await progressMessage
-        .edit({ embeds: [makeEmbed("#0099ff", "🔄 Yedekleme Devam Ediyor", `✅ Tamamlandı (${backupData.roles.length})`, "⏳ Bekliyor...")] })
+        .edit({ embeds: [makeEmbed("#2B2D31", "🔄 Yedekleme Devam Ediyor", `✅ Tamamlandı (${backupData.roles.length})`, "⏳ Bekliyor...")] })
         .catch(() => {});
 
       // Güncel kanallar (thread'ler hariç; Collection.values() kullanılmalı!)
@@ -169,10 +162,8 @@ module.exports = {
         });
       }
 
-      await fs.mkdir(backupsDir, { recursive: true });
       const backupId = `${Date.now()}`;
-      const backupPath = path.join(backupsDir, `${backupId}.json`);
-      await fs.writeFile(backupPath, JSON.stringify(backupData, null, 2), "utf8");
+      saveBackup(interaction.user.id, backupId, backupData);
 
       const extra = [{ name: "Yedek ID", value: `\`${backupId}\``, inline: false }];
       if (messageLimit > 0) {
@@ -180,7 +171,7 @@ module.exports = {
       }
 
       const completeEmbed = makeEmbed(
-        "#00ff00",
+        "#2B2D31",
         "✅ Yedekleme İşlemi Tamamlandı",
         `✅ Tamamlandı (${backupData.roles.length})`,
         `✅ Tamamlandı (${backupData.channels.length})`,

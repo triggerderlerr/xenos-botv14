@@ -1,59 +1,94 @@
-const { Client, EmbedBuilder, PermissionsBitField, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require("discord.js");
+const { PermissionsBitField, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require("discord.js");
+
 module.exports = {
-    name:"ban",
-    description: 'Kullanıcıyı Sunucudan Yasaklarsın.',
-    type:1,
-    options: [
-        {
-            name:"kullanıcı",
-            description:"Yasaklanıcak Kullanıcıyı Seçin.",
-            type:6,
-            required:true
-        },
-        {
-            name:"sebep",
-            description:"Hangi Sebepten dolayı yasaklanıcak?",
-            type:3,
-            required:true
-        },
-    ],
-  run: async(client, interaction) => {
+  name: "ban",
+  description: "Kullanıcıyı Sunucudan Yasaklarsın.",
+  type: 1,
+  options: [
+    {
+      name: "kullanıcı",
+      description: "Yasaklanacak kullanıcıyı seçin.",
+      type: 6,
+      required: true,
+    },
+    {
+      name: "sebep",
+      description: "Hangi sebepten dolayı yasaklanacak?",
+      type: 3,
+      required: true,
+    },
+  ],
 
-    if(!interaction.member.permissions.has(PermissionsBitField.Flags.BanMembers)) return interaction.reply({content: "Üyeleri Yasakla Yetkin Yok!", ephemeral: true})
-    const target = interaction.options.getMember('kullanıcı')
-    const reason = interaction.options.getString('sebep')
-    if(target.permissions.has(PermissionsBitField.Flags.BanMembers)) return interaction.reply({content:"Bu Kullanıcının Ban Yetkisi Olduğu İçin Onu Yasaklayamadım.   ",ephemeral:true})
-		const confirm = new ButtonBuilder()
-			.setCustomId('confirm')
-			.setLabel('Onayla')
-			.setStyle(ButtonStyle.Success);
+  run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+      return interaction.reply({ content: "Üyeleri Yasakla Yetkin Yok!", ephemeral: true });
+    }
 
+    const user = interaction.options.getUser("kullanıcı");
+    const reason = interaction.options.getString("sebep");
 
-		const cancel = new ButtonBuilder()
-			.setCustomId('cancel')
-			.setLabel('Vazgeç')
-			.setStyle(ButtonStyle.Danger);
+    if (user.id === interaction.user.id || user.id === client.user.id || user.id === interaction.guild.ownerId) {
+      return interaction.reply({ content: "Bu kullanıcıya işlem uygulayamazsın.", ephemeral: true });
+    }
 
-		const row = new ActionRowBuilder().addComponents(cancel, confirm);
-    
+    const target =
+      interaction.options.getMember("kullanıcı") ||
+      (await interaction.guild.members.fetch(user.id).catch(() => null));
+
+    if (target) {
+      if (
+        interaction.user.id !== interaction.guild.ownerId &&
+        target.roles.highest.position >= interaction.member.roles.highest.position
+      ) {
+        return interaction.reply({ content: "Kendinden üst veya eşit yetkideki bir kullanıcıyı yasaklayamazsın.", ephemeral: true });
+      }
+      if (!target.bannable) {
+        return interaction.reply({ content: "Botun yetkisi bu kullanıcıyı yasaklamak için yetersiz.", ephemeral: true });
+      }
+    }
+
+    const confirm = new ButtonBuilder()
+      .setCustomId("confirm")
+      .setLabel("Onayla")
+      .setStyle(ButtonStyle.Danger);
+
+    const cancel = new ButtonBuilder()
+      .setCustomId("cancel")
+      .setLabel("Vazgeç")
+      .setStyle(ButtonStyle.Secondary);
+
+    const row = new ActionRowBuilder().addComponents(cancel, confirm);
+
     const response = await interaction.reply({
-      content: `<@${target.user.id}> isimli üyeyi **${reason}** sebebinden dolayı banlamak istediğinize emin misiniz?`,
+      content: `<@${user.id}> isimli üyeyi **${reason}** sebebinden dolayı yasaklamak istediğinize emin misiniz?`,
       components: [row],
+      fetchReply: true,
     });
-    
-const collectorFilter = i => i.user.id === interaction.user.id;
-try {
-	const confirmation = await response.awaitMessageComponent({ filter: collectorFilter, time: 60000 });
 
-	if (confirmation.customId === 'confirm') {
-		await interaction.guild.members.ban(target);
-		await confirmation.update({ content: `<@${target.user.id}> isim üye şu sebepten: ${reason} banlandı.`, components: [] });
-	} else if (confirmation.customId === 'cancel') {
-		await confirmation.update({ content: 'Iptal edildi.', components: [] });
-	}
-} catch (e) {
-	await interaction.editReply({ content: '1 dakika içinde onay alınamadı, iptal ediliyor', components: [] });
-}
-    
+    try {
+      const confirmation = await response.awaitMessageComponent({
+        filter: (i) => i.user.id === interaction.user.id,
+        time: 60000,
+      });
 
-}};
+      if (confirmation.customId === "confirm") {
+        try {
+          await interaction.guild.members.ban(user.id, { reason });
+          await confirmation.update({
+            content: `<@${user.id}> isimli üye **${reason}** sebebiyle yasaklandı.`,
+            components: [],
+          });
+        } catch {
+          await confirmation.update({
+            content: "Kullanıcı yasaklanamadı (yetki yetersiz olabilir).",
+            components: [],
+          });
+        }
+      } else {
+        await confirmation.update({ content: "İptal edildi.", components: [] });
+      }
+    } catch {
+      await interaction.editReply({ content: "1 dakika içinde onay alınamadı, iptal ediliyor.", components: [] }).catch(() => {});
+    }
+  },
+};

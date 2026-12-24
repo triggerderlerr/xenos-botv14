@@ -1,6 +1,5 @@
 const { PermissionsBitField } = require("discord.js");
-const fs = require("fs").promises;
-const { getSafeBackupPath, handleBackupAutocomplete } = require("../../utils/helpers/backup");
+const { isValidBackupId, deleteBackup, handleBackupAutocomplete } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-delete",
@@ -24,20 +23,14 @@ module.exports = {
     }
 
     const backupId = (interaction.options.getString("backup_id") || "").trim();
-    const backupPath = getSafeBackupPath(interaction.user.id, backupId);
-    if (!backupPath) {
+    if (!isValidBackupId(backupId)) {
       return interaction.reply({ content: "❌ Geçersiz yedek ID'si.", ephemeral: true });
     }
 
-    try {
-      await fs.unlink(backupPath);
-      return interaction.reply(`✅ Yedek başarıyla silindi! Yedek ID: \`${backupId}\``);
-    } catch (err) {
-      if (err && err.code === "ENOENT") {
-        return interaction.reply({ content: "❌ Belirtilen ID'ye ait bir yedek bulunamadı!", ephemeral: true });
-      }
-      console.error("[backup-delete]", err);
-      return interaction.reply({ content: "❌ Yedek silinirken bir hata oluştu.", ephemeral: true });
+    if (!deleteBackup(interaction.user.id, backupId)) {
+      return interaction.reply({ content: "Belirtilen ID'ye ait bir yedek bulunamadı!", ephemeral: true });
     }
+
+    return interaction.reply({ content: `Yedek silindi: \`${backupId}\`.`, ephemeral: true });
   },
 };

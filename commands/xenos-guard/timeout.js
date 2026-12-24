@@ -1,211 +1,132 @@
 const humanize = require("humanize-duration");
 const ms = require("ms");
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { EmbedBuilder, PermissionsBitField } = require("discord.js");
 
+const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000; // Discord sınırı: 28 gün
 
 module.exports = {
-    name: "zamanaşımı",
-    description: 'Sohbette istediğin kadar mesajı silersin!',
-    type:1,
-    options: [
-      {
-        name: "kullanıcı",
-        description: "Bir kullanıcı ID'si ya da etiketi gir.",
-        type: 6,
-        required: true
-      },
-      {
-        name: "süre",
-        description: "Zamanaşımı süresini Türkçe biçimde gir. Örn: 2 saat",
-        type: 3,
-        required: true
-      },
-      {
-        name: "sebep",
-        description: "Zaman aşımının sebebini gir.",
-        type: 3,
-        required: false
-      },
-    ],
+  name: "zamanaşımı",
+  description: "Belirtilen üyeye süreli zamanaşımı uygular.",
+  type: 1,
+  options: [
+    {
+      name: "kullanıcı",
+      description: "Bir kullanıcı ID'si ya da etiketi gir.",
+      type: 6,
+      required: true,
+    },
+    {
+      name: "süre",
+      description: "Zamanaşımı süresini gir. Örn: 2 saat",
+      type: 3,
+      required: true,
+    },
+    {
+      name: "sebep",
+      description: "Zamanaşımının sebebini gir.",
+      type: 3,
+      required: false,
+    },
+  ],
 
-  run: async(client, interaction, data, args) => {
+  run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.ModerateMembers)) {
+      return interaction.reply({
+        content: "Bu komutu kullanmak için **Üyelere Zamanaşımı Uygula** yetkisi gerekiyor.",
+        ephemeral: true,
+      });
+    }
 
-   
-client.settings = {
-  embedColors: {
-    default: 0xEB1C5A,
-    green: 0x2ECC71,
-    red: 0xE74C3C,
-    yellow: 0xFEE75C,
-    blue: 0x3498DB,
-    darkGrey: 0x979C9F
-  },
-};
-    //Member
-    const toTimeoutMember = interaction.guild.members.cache.get(interaction.options.getUser("kullanıcı").id);
+    const rawUser = interaction.options.getUser("kullanıcı");
+    const toTimeoutMember =
+      interaction.options.getMember("kullanıcı") ||
+      (await interaction.guild.members.fetch(rawUser.id).catch(() => null));
 
-    //Reason
-    const reason = interaction.options.getString("sebep");
-
-    //Duration
-    const duration = interaction.options.getString("süre");
-    const durationToMS = await ms(duration
-      .replace(/saniye|sn|sc/gi, "s")
-      .replace(/dakika|dk/gi, "m")
-      .replace(/saat|sa/gi, "h")
-      .replace(/gün|gü|g/gi, "d")
-      .replace(/yıl|yr/gi, "y"));
-
-    //Üye bulunamadı!
     if (!toTimeoutMember) {
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: '**»** Zamanaşımı Uygulamak İstediğin Üyeyi Sunucuda Bulamadım!',
-            fields: [
-              {
-                name: `**»** Sunucuda Bulunan Üye Etiketi`,
-                value: `**•** \`/zamanaşımı @triggerderler\``,
-              },
-              {
-                name: `**»** Sunucuda Bulunan Üye ID'si`,
-                value: `**•** \`/zamanaşımı 440222721079508993\``,
-              },
-            ]
-          }
-        ]
+        content: "Kullanıcı sunucuda bulunamadı.",
+        ephemeral: true,
       });
     }
 
-    //Kendine zamanaşımı uygulayamazsın!
-    if (toTimeoutMember.id === interaction.user.id) {
+    if (
+      toTimeoutMember.id === interaction.user.id ||
+      toTimeoutMember.id === client.user.id ||
+      toTimeoutMember.id === interaction.guild.ownerId
+    ) {
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: '**»** Kendine Zamanaşımı Uygulayamazsın!',
-            description: `**•** Yani neden mesala? Gel anlat, dertleşelim.`
-          }
-        ]
+        content: "Bu kullanıcıya zamanaşımı uygulanamaz.",
+        ephemeral: true,
       });
     }
 
-    //Bena zamanaşımı uygulayamazsın!
-    if (toTimeoutMember.id === client.user.id) {
+    if (
+      interaction.user.id !== interaction.guild.ownerId &&
+      toTimeoutMember.roles.highest.position >= interaction.member.roles.highest.position
+    ) {
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: '**»** Neden? Neden Ben? :sob:',
-            description: `**•** Kırma beni, nolursun... Beni atma. Kıyma bana :broken_heart:`
-          }
-        ]
+        content: "Kendinden üst veya eşit yetkideki bir kullanıcıya zamanaşımı uygulayamazsın.",
+        ephemeral: true,
       });
     }
 
-    //Üye, o kullanıcıya zamanaşımı uygulayabilir mi?
-    if (toTimeoutMember.roles.highest.rawPosition >= interaction.member.roles.highest.rawPosition)
+    if (!toTimeoutMember.moderatable) {
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: '**»** Bu Kullanıcıya Zamanaşımı Uygulayamazsın!',
-            description: `**•** Zamanaşımı için ondan daha yüksek bir role sahip olmalısın.`
-          }
-        ]
+        content: "Botun yetkisi bu kullanıcıya zamanaşımı uygulamak için yetersiz.",
+        ephemeral: true,
       });
+    }
 
-    //Bot, o kullanıcıya zamanaşımı uygulayabilir mi?
-    if (!toTimeoutMember.moderatable)
+    const reason = interaction.options.getString("sebep") || undefined;
+    const durationInput = interaction.options.getString("süre");
+    const durationToMS = ms(
+      durationInput
+        .replace(/saniye|sn|sc/gi, "s")
+        .replace(/dakika|dk/gi, "m")
+        .replace(/saat|sa/gi, "h")
+        .replace(/gün|gü|g/gi, "d")
+        .replace(/hafta|hf/gi, "w")
+    );
+
+    if (!durationToMS || durationToMS < 1000) {
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: '**»** Bu Kullanıcıya Zamanaşımı Uygulanamaz!',
-            description:
-              `**•** Üyenin **Yönetici** yetkisi olabilir.\n` +
-              `**•** Üyenin benden daha üst bir rolü olabilir.`,
-          }
-        ]
+        content: "Geçerli bir süre belirtmelisin. Örnek: `10 dk`, `2 saat`, `3 gün`",
+        ephemeral: true,
       });
+    }
 
-    if (!durationToMS || !(durationToMS >= 1000))
+    if (durationToMS > MAX_TIMEOUT_MS) {
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: `**»** Geçerli Bir Süre Belirtmelisin!`,
-            description:
-              `**•** Zamanaşımı süresini Türkçe biçimde belirtmelisiniz. Örnek kullanım: \`2 saat\`\n` +
-              `**•** Belirtebileceğin zaman birimleri: \`Gün / saat / dakika / saniye\``,
-          }
-        ]
+        content: "Zamanaşımı süresi en fazla **28 gün** olabilir.",
+        ephemeral: true,
       });
+    }
 
-    if (durationToMS > 604800000)
+    try {
+      await toTimeoutMember.timeout(durationToMS, reason);
+      const embed = new EmbedBuilder()
+        .setColor("#2B2D31")
+        .setAuthor({
+          name: `${toTimeoutMember.user.username} kullanıcısına zamanaşımı uygulandı`,
+          iconURL: toTimeoutMember.displayAvatarURL(),
+        })
+        .addFields(
+          { name: "Süre", value: humanize(durationToMS, { language: "tr" }), inline: true },
+          { name: "Sebep", value: reason || "Belirtilmemiş.", inline: true }
+        )
+        .setFooter({
+          text: `${interaction.user.username} tarafından uygulandı.`,
+          iconURL: interaction.user.displayAvatarURL(),
+        })
+        .setTimestamp();
+
+      return interaction.reply({ embeds: [embed] });
+    } catch (err) {
+      console.error("[zamanaşımı]", err.message);
       return interaction.reply({
-        embeds: [
-          {
-            color: client.settings.embedColors.red,
-            title: `**»** Zamanaşımı Süresi En Fazla 7 Gün Olabilir!`,
-            description: `**•** Olmadı direkt yasaklayın üyeyi. Hiç konuşamasın?`,
-          }
-        ]
+        content: "Zamanaşımı uygulanırken hata oluştu.",
+        ephemeral: true,
       });
-
-    //Timeout
-    await toTimeoutMember.timeout(durationToMS, reason)
-      .catch(err => {
-        client.logger.error(err);
-
-        let messageContent = {
-          embeds: [
-            {
-              color: client.settings.embedColors.red,
-              title: '**»** Bir Hata Oluştu!',
-              description: `**•** Nedenini ben de bilmiyorum ki.`
-            }
-          ],
-          components: []
-        };
-
-        return interaction.reply(messageContent).catch(() => { });
-      });
-
-    //Reply Message
-    let messageContent = {
-      embeds: [
-        {
-          color: client.settings.embedColors.green,
-          author: {
-            name: `${toTimeoutMember.user.username} kullanıcısına zamanaşımı uygulandı`,//'» Bir üyeye zaman aşımı uygulandı!',
-            icon_url: toTimeoutMember.displayAvatarURL(),
-          },
-          fields: [
-            {
-              name: `**»** Süre`,
-              value: `**•** ${humanize(durationToMS, { language: "tr" })}`,
-              inline: false
-            },
-            {
-              name: `**»** Sebep`,
-              value: `**•** ${reason || "Belirtilmemiş."}`,
-              inline: false
-            }
-          ],
-          timestamp: new Date(),
-          footer: {
-            text: `${interaction.user.username} tarafından uygulandı.`,
-            icon_url: interaction.user.displayAvatarURL(),
-          },
-        }
-      ],
-      components: []
-    };
-
-    return await interaction.reply(messageContent).catch(() => { });
-
-}};
-
-
+    }
+  },
+};

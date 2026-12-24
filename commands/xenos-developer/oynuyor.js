@@ -7,6 +7,7 @@ module.exports = {
     name:"oynuyor",
     description: 'Bot\'un aktiflik durumunu değiştirir!',
     type:1,
+    default_member_permissions: "0",
     options:[
         {
             name:"yazı",
@@ -17,7 +18,7 @@ module.exports = {
       ],
   run: async(client, interaction, args) => {
 
-    if(!(interaction.user.id === config.owner)) return interaction.reply({content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true}) 
+    if(interaction.user.id !== (process.env.OWNER_ID || config.owner)) return interaction.reply({content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true}) 
     
     let URL = interaction.options.getString('yazı')
 

@@ -24,7 +24,6 @@ module.exports = {
     let statkanal1 = db.get(`statkanal1_${interaction.guild.id}`);
     let statkanal2 = db.get(`statkanal2_${interaction.guild.id}`);
     let statkanal3 = db.get(`statkanal3_${interaction.guild.id}`);
-    let statkanal4 = db.get(`statkanal4_${interaction.guild.id}`);
     let logdurum = db.get(`logdurum_${interaction.guild.id}`);
     let logkanal = db.get(`logchannels_${interaction.guild.id}`);
     let statsdurum = db.get(`statsdurum_${interaction.guild.id}`);
@@ -62,7 +61,6 @@ module.exports = {
         Toplam Üye Kanalı = ${statkanal1 ? `<#${statkanal1}>` : "`Ayarlanmamış ❌`"}
         Toplam Kullanıcı Kanalı = ${statkanal2 ? `<#${statkanal2}>` : "`Ayarlanmamış ❌`"}
         Bot Sayısı Kanalı = ${statkanal3 ? `<#${statkanal3}>` : "`Ayarlanmamış ❌`"}
-        Aktiflik Kanalı = ${statkanal4 ? `<#${statkanal4}>` : "`Ayarlanmamış ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
       .setColor("#2B2D31")

@@ -5,6 +5,7 @@ module.exports = {
   name: "db-sıfırla",
   description: "Sunucuya ait tüm verileri sıfırlar!",
   type: 1,
+  default_member_permissions: "8",
   options: [],
 
   run: async (client, interaction) => {
@@ -17,6 +18,6 @@ module.exports = {
     const keys = db.all().filter(entry => entry.id.endsWith(`_${interaction.guild.id}`));
     keys.forEach(entry => db.delete(entry.id));
 
-    interaction.reply({ content: "Veritabanı başarıyla sıfırlandı." });
+    interaction.reply({ content: "Veritabanı başarıyla sıfırlandı.", ephemeral: true });
   },
 };

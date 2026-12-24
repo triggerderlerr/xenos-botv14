@@ -13,7 +13,7 @@ module.exports = {
 		},
 	],
   run: async(client, interaction) => {
-    if(!interaction.member.permissions.has(PermissionsBitField.Flags.DeleteMessages)) return interaction.reply({content: "Bunun için gerekli yetkin yok!", ephemeral: true})
+    if(!interaction.member.permissions.has(PermissionsBitField.Flags.ManageMessages)) return interaction.reply({content: "Bunun için gerekli yetkin yok!", ephemeral: true})
     let mesaj = interaction.options.getString("mesaj")
     const avatar = interaction.user.displayAvatarURL({dynamic: true})
     const username = interaction.user.username
