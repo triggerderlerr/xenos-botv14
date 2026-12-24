@@ -82,6 +82,19 @@ module.exports = async (client, member, reason) => {
     member.guild.channels.cache.get(kayıtkanal)?.send({ embeds: [embed], components: [register.welcomeButtons(member.id, member.guild.id, member.guild)] }).catch(() => {});
   }
 
+  //==================== JOIN-LEAVE ============================
+  const joinLeaveId = db.get(`gelenGidenKanal_${member.guild.id}`);
+  if (joinLeaveId) {
+    const jlChannel = member.guild.channels.cache.get(joinLeaveId);
+    if (jlChannel) {
+      const jlEmbed = new EmbedBuilder()
+        .setColor("#2B2D31")
+        .setDescription(`📥 <@${member.id}> sunucuya katıldı. (**${member.guild.memberCount}** üye)`)
+        .setTimestamp();
+      jlChannel.send({ embeds: [jlEmbed] }).catch(() => {});
+    }
+  }
+
   //==================== JOIN LOG ============================
 
   // Log durumu kapalıysa kontrol yapma
@@ -91,7 +104,7 @@ module.exports = async (client, member, reason) => {
     if (kanal) {
       await kanal.send({
         embeds: [embedBuilder.guildMA(client, member, reason)],
-      });
+      }).catch(() => {});
     }
   }
 

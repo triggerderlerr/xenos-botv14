@@ -1,64 +1,42 @@
-const { Client, EmbedBuilder } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
+
+function formatEmojiList(emojis, maxLen = 1000) {
+  if (!emojis.length) return "Yok";
+  let result = "";
+  let shown = 0;
+  for (const emoji of emojis) {
+    const entry = `${emoji} \`:${emoji.name}:\``;
+    const next = result ? `${result}  ${entry}` : entry;
+    if (next.length > maxLen - 30) {
+      return `${result}\n…ve ${emojis.length - shown} emoji daha`;
+    }
+    result = next;
+    shown++;
+  }
+  return result;
+}
 
 module.exports = {
   name: "emojiler",
-  description: "Sunucudaki emojileri görürsün!",
+  description: "Sunucudaki emojileri listeler.",
   type: 1,
   options: [],
 
   run: async (client, interaction) => {
-    let animEmotes = [], staticEmotes = [];
-
-    interaction.guild.emojis.cache.forEach((emoji) => {
-      const emojiFields = [
-        {
-          name: 'Emoji Adı',
-          value: emoji.name,
-          inline: true, // Yan yana gösterim
-        },
-        {
-          name: 'Emoji ID',
-          value: `\`${emoji.id}\``,
-          inline: true, // Yan yana gösterim
-        },
-        {
-          name: 'Görsel',
-          value: emoji.toString(),
-          inline: true, // Yan yana gösterim
-        }
-      ];
-
-      if (emoji.animated) {
-        animEmotes.push(...emojiFields); // Animasyonlu emojiler
-      } else {
-        staticEmotes.push(...emojiFields); // Statik emojiler
-      }
-    });
+    const emojis = [...interaction.guild.emojis.cache.values()];
+    const animated = emojis.filter((e) => e.animated);
+    const staticEmojis = emojis.filter((e) => !e.animated);
 
     const embed = new EmbedBuilder()
-      .setColor('#3498db') // Modern bir mavi renk
-      .setTitle(`${interaction.guild.name} - Emoji Listesi`)
-      .setThumbnail(`${client.user.displayAvatarURL({ dynamic: true })}`) // Botun avatarı
-      .setTimestamp()
-      .setFooter({ text: `Toplam Emojiler: ${interaction.guild.emojis.cache.size}`, iconURL: `${client.user.displayAvatarURL({ dynamic: true })}` })
-      .setAuthor({ name: `${interaction.user.username}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) }); // Komutu kullanan kullanıcı
+      .setColor("#2B2D31")
+      .setTitle(`${interaction.guild.name} — Emojiler`)
+      .addFields(
+        { name: `Hareketli (${animated.length})`, value: formatEmojiList(animated), inline: false },
+        { name: `Statik (${staticEmojis.length})`, value: formatEmojiList(staticEmojis), inline: false }
+      )
+      .setFooter({ text: `Toplam: ${emojis.length}` })
+      .setTimestamp();
 
-    // Animasyonlu emojiler alanı
-    if (animEmotes.length) {
-      embed.addFields({ name: 'Animasyonlu Emojiler', value: '\u200B' }); // Başlık
-      animEmotes.forEach((field) => embed.addFields(field));
-    } else {
-      embed.addFields({ name: 'Animasyonlu Emojiler', value: 'Hiç animasyonlu emoji yok.' });
-    }
-
-    // Statik emojiler alanı
-    if (staticEmotes.length) {
-      embed.addFields({ name: 'Statik Emojiler', value: '\u200B' }); // Başlık
-      staticEmotes.forEach((field) => embed.addFields(field));
-    } else {
-      embed.addFields({ name: 'Statik Emojiler', value: 'Hiç statik emoji yok.' });
-    }
-
-    await interaction.reply({ embeds: [embed] });
-  }
+    return interaction.reply({ embeds: [embed], ephemeral: true });
+  },
 };

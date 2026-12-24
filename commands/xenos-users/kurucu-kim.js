@@ -1,4 +1,4 @@
-const { Client, EmbedBuilder } = require("discord.js");
+const { EmbedBuilder } = require("discord.js");
 
 module.exports = {
   name: "kurucu",
@@ -7,29 +7,24 @@ module.exports = {
   options: [],
 
   run: async (client, interaction) => {
-    // Sunucu sahibini alma
-    const owner = interaction.guild.members.cache.get(interaction.guild.ownerId);
+    const owner = await interaction.guild.fetchOwner().catch(() => null);
+    if (!owner) {
+      return interaction.reply({ content: "Sunucu kurucusu bilgisi alınamadı.", ephemeral: true });
+    }
 
-    // Botun kendisini alma
-    const botMember = interaction.guild.members.cache.get(client.user.id);
+    const botName = interaction.guild.members.me?.displayName || client.user.username;
 
-    // Embed oluşturma
     const embed = new EmbedBuilder()
-      .setTitle(`${botMember.displayName}`) // Botun görünen adı
-      .setColor("Gold") // Altın rengi
-      .setDescription(`👑 Sunucunun kurucusu: **${owner.user.tag}**`)
-      .setThumbnail(owner.user.displayAvatarURL({ dynamic: true })) // Kurucunun avatarı
+      .setColor("#2B2D31")
+      .setTitle(botName)
+      .setDescription(`Sunucu kurucusu: **${owner.user.tag}** (<@${owner.id}>)`)
+      .setThumbnail(owner.user.displayAvatarURL({ size: 512 }))
       .addFields(
-        { name: "📇 Kurucu ID", value: `${owner.id}`, inline: true },
-        { name: "🕒 Sunucu Oluşturulma Tarihi", value: `<t:${Math.floor(interaction.guild.createdTimestamp / 1000)}:F>`, inline: true }
+        { name: "Kurucu ID", value: owner.id, inline: true },
+        { name: "Oluşturulma", value: `<t:${Math.floor(interaction.guild.createdTimestamp / 1000)}:F>`, inline: true }
       )
-      .setFooter({
-        text: "Bu bilgiyi istediğiniz için teşekkürler!",
-        iconURL: botMember.user.displayAvatarURL({ dynamic: true }), // Botun profil fotoğrafı
-      })
       .setTimestamp();
 
-    // Yanıt olarak embed'i gönder
-    interaction.reply({ embeds: [embed] });
+    return interaction.reply({ embeds: [embed] });
   },
 };

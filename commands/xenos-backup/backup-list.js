@@ -1,7 +1,5 @@
 const { PermissionsBitField, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
-const fs = require("fs").promises;
-const path = require("path");
-const { getUserBackupsDir } = require("../../utils/helpers/backup");
+const { listBackups } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-list",
@@ -13,58 +11,19 @@ module.exports = {
       return interaction.reply({ content: "❌ Bu komutu kullanabilmek için Yönetici yetkisine sahip olmalısın!", ephemeral: true });
     }
 
-    const backupsDirectory = getUserBackupsDir(interaction.user.id);
-    if (!backupsDirectory) {
-      return interaction.reply({ content: "❌ Geçersiz kullanıcı ID.", ephemeral: true });
+    const items = listBackups(interaction.user.id);
+    if (items.length === 0) {
+      return interaction.reply({ content: "Hiç yedek bulunmamaktadır.", ephemeral: true });
     }
 
-    let backupFiles = [];
-    try {
-      const entries = await fs.readdir(backupsDirectory);
-      backupFiles = entries.filter((file) => file.endsWith(".json"));
-    } catch {
-      return interaction.reply({ content: "❌ Hiç yedek bulunmamaktadır.", ephemeral: true });
-    }
-
-    if (backupFiles.length === 0) {
-      return interaction.reply({ content: "❌ Hiç yedek bulunmamaktadır.", ephemeral: true });
-    }
-
-    const backupList = await Promise.all(
-      backupFiles.map(async (file) => {
-        const backupId = file.slice(0, -5);
-        try {
-          const raw = await fs.readFile(path.join(backupsDirectory, file), "utf-8");
-          const data = JSON.parse(raw);
-          return {
-            backupId,
-            createdAt: Number.isFinite(data.createdAt) ? data.createdAt : 0,
-            serverName: data.server?.name || "Bulunamadı",
-            totalChannels: Array.isArray(data.channels) ? data.channels.length : 0,
-            totalRoles: Array.isArray(data.roles) ? data.roles.length : 0,
-            corrupt: false,
-          };
-        } catch (err) {
-          console.error("[backup-list] Okunamayan yedek:", file, err.message);
-          return {
-            backupId,
-            createdAt: 0,
-            serverName: "Bozuk dosya",
-            totalChannels: 0,
-            totalRoles: 0,
-            corrupt: true,
-          };
-        }
-      })
-    );
-
-    backupList.sort((a, b) => b.createdAt - a.createdAt || b.backupId.localeCompare(a.backupId));
-
-    const backupDescriptions = backupList.map((b) =>
-      b.corrupt
-        ? `\`\`\`/backup-delete backup_id:${b.backupId}\`\`\` - ⚠️ Bozuk yedek dosyası`
-        : `\`\`\`/backup-load backup_id:${b.backupId}\`\`\` - Sunucu: **${b.serverName}**\n  - Kanal: ${b.totalChannels} | Rol: ${b.totalRoles}`
-    );
+    const backupDescriptions = items.map(({ backupId, data }) => {
+      if (!data || !data.server) {
+        return `\`${backupId}\` — Eksik veya geçersiz yedek`;
+      }
+      const totalChannels = Array.isArray(data.channels) ? data.channels.length : 0;
+      const totalRoles = Array.isArray(data.roles) ? data.roles.length : 0;
+      return `\`/backup-load backup_id:${backupId}\`\n**${data.server.name || "Bulunamadı"}** — ${data.name || backupId} (${totalChannels} kanal, ${totalRoles} rol)`;
+    });
 
     const itemsPerPage = 5;
     let currentPage = 0;
@@ -72,29 +31,30 @@ module.exports = {
 
     const generateEmbed = (page) => {
       const start = page * itemsPerPage;
-      const pageData = backupDescriptions.slice(start, start + itemsPerPage).join("\n");
+      const pageData = backupDescriptions.slice(start, start + itemsPerPage).join("\n\n");
       return new EmbedBuilder()
-        .setColor(0x7289da)
+        .setColor("#2B2D31")
         .setTitle("Mevcut Yedekler")
-        .setDescription(`Kullanıcıya ait mevcut yedekler:\n${pageData}`)
-        .setFooter({ text: `Yedek Listesi - ${interaction.guild.name} | Sayfa ${page + 1}/${totalPages}`, iconURL: interaction.guild.iconURL() || undefined })
-        .setTimestamp()
-        .setThumbnail(interaction.user.displayAvatarURL());
+        .setDescription(pageData)
+        .setFooter({ text: `${interaction.guild.name} • Sayfa ${page + 1}/${totalPages}`, iconURL: interaction.guild.iconURL() || undefined })
+        .setTimestamp();
     };
+
+    if (totalPages <= 1) {
+      return interaction.reply({ embeds: [generateEmbed(0)], ephemeral: true });
+    }
 
     const buildRow = (page, disabledAll = false) =>
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId("back")
           .setLabel("Geri")
-          .setStyle(ButtonStyle.Primary)
-          .setEmoji("⬅️")
+          .setStyle(ButtonStyle.Secondary)
           .setDisabled(disabledAll || page === 0),
         new ButtonBuilder()
           .setCustomId("next")
           .setLabel("İleri")
-          .setStyle(ButtonStyle.Primary)
-          .setEmoji("➡️")
+          .setStyle(ButtonStyle.Secondary)
           .setDisabled(disabledAll || page >= totalPages - 1)
       );
 
@@ -102,6 +62,7 @@ module.exports = {
       embeds: [generateEmbed(currentPage)],
       components: [buildRow(currentPage)],
       fetchReply: true,
+      ephemeral: true,
     });
 
     const collector = reply.createMessageComponentCollector({
@@ -116,7 +77,7 @@ module.exports = {
     });
 
     collector.on("end", () => {
-      reply.edit({ components: [buildRow(currentPage, true)] }).catch(() => {});
+      interaction.editReply({ components: [buildRow(currentPage, true)] }).catch(() => {});
     });
   },
 };

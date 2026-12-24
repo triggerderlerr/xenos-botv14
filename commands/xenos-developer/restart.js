@@ -6,10 +6,11 @@ module.exports = {
     name: "restart",
     description: "Botu yeniden başlatır.",
     type: 1,
+    default_member_permissions: "0",
 
     run: async (client, interaction) => {
         // Kullanıcının gerekli yetkiye sahip olup olmadığını kontrol et
-        if (!(interaction.user.id === config.owner)) {
+        if (interaction.user.id !== (process.env.OWNER_ID || config.owner)) {
             return interaction.reply({ content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true });
         }
 

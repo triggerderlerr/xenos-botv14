@@ -1,4 +1,4 @@
-const { EmbedBuilder } = require("discord.js");
+const { EmbedBuilder, version: djsVersion } = require("discord.js");
 const moment = require("moment");
 require("moment-duration-format");
 const os = require("os");
@@ -10,29 +10,30 @@ module.exports = {
   options: [],
 
   run: async (client, interaction) => {
-    const Uptime = moment
+    const uptime = moment
       .duration(client.uptime)
-      .format(" D [gün], H [saat], m [dakika], s [saniye]");
+      .format("D [gün], H [saat], m [dakika], s [saniye]");
 
-    // Komut sayısını ve ping değerini al
-    const komutSayisi = client.slashCommands.size;
-    const pingDegeri = client.ws.ping;
+    const publicCommandCount = [...client.slashCommands.values()].filter(
+      (cmd) => cmd.category !== "xenos-developer" && String(cmd.default_member_permissions) !== "0"
+    ).length;
 
     const embed = new EmbedBuilder()
-      .addFields({ name: 'Bot Sahibi', value: `triggerderler`, inline: false })
-      .addFields({ name: '• Bellek Kullanımı', value: `${(process.memoryUsage().heapUsed / 1024 / 512).toFixed(2)}MB`, inline: true })
-      .addFields({ name: '• Çalışma Süresi', value: `${Uptime}`, inline: true })
-      .addFields({ name: '• Kullanıcılar', value: `${client.users.cache.size}`, inline: false })
-      .addFields({ name: '• Sunucular', value: `${client.guilds.cache.size}`, inline: false })
-      .addFields({ name: '• Kanallar', value: `${client.channels.cache.size}`, inline: false })
-      .addFields({ name: '• İşletim Sistemi', value: `Windows 11 Pro 64 Bit`, inline: false })
-      .addFields({ name: '• İşlemci', value: `${os.cpus().map(i => `${i.model}`)[0]}`, inline: false })
-      .addFields({ name: '• Discord.JS sürüm', value: `14.2.0`, inline: true })
-      .addFields({ name: '• Node.JS sürüm', value: `v16.14.2`, inline: true })
-      .addFields({ name: '• Bot Kuruluş', value: `05.04.2024`, inline: true })
-      .addFields({ name: '• Komut Sayısı', value: `${komutSayisi}`, inline: true }) // Komut sayısı
-      .addFields({ name: '• Ping', value: `${pingDegeri} ms`, inline: true }); // Ping eklendi
+      .setColor("#2B2D31")
+      .setTitle(`${client.user.username} — İstatistikler`)
+      .addFields(
+        { name: "Bellek", value: `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)} MB`, inline: true },
+        { name: "Çalışma Süresi", value: uptime, inline: true },
+        { name: "Ping", value: `${client.ws.ping} ms`, inline: true },
+        { name: "Sunucular", value: `${client.guilds.cache.size}`, inline: true },
+        { name: "Kullanıcılar", value: `${client.users.cache.size}`, inline: true },
+        { name: "Komut Sayısı", value: `${publicCommandCount}`, inline: true },
+        { name: "Discord.js", value: `v${djsVersion}`, inline: true },
+        { name: "Node.js", value: process.version, inline: true },
+        { name: "Sistem", value: `${os.type()} (${os.arch()})`, inline: true }
+      )
+      .setTimestamp();
 
-    interaction.reply({ embeds: [embed] });
-  }
+    return interaction.reply({ embeds: [embed], ephemeral: true });
+  },
 };

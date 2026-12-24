@@ -1,10 +1,9 @@
 const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
 const { REST } = require("@discordjs/rest");
 const { Routes } = require("discord-api-types/v10");
+const db = require("../../utils/database/kv");
 
-const HASH_FILE = path.resolve(__dirname, "../../.commands-hash");
+const HASH_KEY = "__commands_hash__";
 
 module.exports = async (client) => {
     try {
@@ -20,13 +19,7 @@ module.exports = async (client) => {
 
         const payload = JSON.stringify(apiCommands);
         const currentHash = crypto.createHash("sha256").update(payload).digest("hex");
-
-        let savedHash = null;
-        try {
-            savedHash = fs.readFileSync(HASH_FILE, "utf8").trim();
-        } catch {
-            // Hash dosyası henüz yok; ilk senkronizasyon yapılacak
-        }
+        const savedHash = db.get(HASH_KEY);
 
         if (savedHash === currentHash) {
             console.log(`[✅] ${apiCommands.length} komut güncel (API isteği atlandı)`);
@@ -35,11 +28,7 @@ module.exports = async (client) => {
             await rest.put(Routes.applicationCommands(client.user.id), {
                 body: apiCommands,
             });
-            try {
-                fs.writeFileSync(HASH_FILE, currentHash, "utf8");
-            } catch (err) {
-                console.warn(`[⚠️] Komut hash dosyası yazılamadı: ${err.message}`);
-            }
+            db.set(HASH_KEY, currentHash);
             console.log(`[✅] ${apiCommands.length} komut global olarak başarıyla yüklendi`);
         }
     } catch (error) {

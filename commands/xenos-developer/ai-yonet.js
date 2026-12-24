@@ -32,7 +32,6 @@ const BOT_SETTINGS = {
   statKanal1: { prefix: "statkanal1_", label: "Stat Kanalı (Toplam)", kind: "channel" },
   statKanal2: { prefix: "statkanal2_", label: "Stat Kanalı (Üye)", kind: "channel" },
   statKanal3: { prefix: "statkanal3_", label: "Stat Kanalı (Bot)", kind: "channel" },
-  statKanal4: { prefix: "statkanal4_", label: "Stat Kanalı (Ekstra)", kind: "channel" },
   // Rol ayarları
   erkekRol: { prefix: "erkek_", label: "Erkek Rolü", kind: "role" },
   kadinRol: { prefix: "kadın_", label: "Kadın Rolü", kind: "role" },

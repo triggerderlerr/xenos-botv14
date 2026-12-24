@@ -1,96 +1,89 @@
 const { EmbedBuilder, ActionRowBuilder, StringSelectMenuBuilder } = require("discord.js");
+const config = require("../../utils/constants/config.json");
 
 module.exports = {
   name: "yardım",
   description: "Tüm komutları kategorilere göre listeler.",
   type: 1,
   options: [],
-  run: async (client, interaction) => {
-    const categorizedCommands = {};
-    client.slashCommands.forEach(command => {
-      let category = command.category || "📌 Diğer";
-      category = category.replace(/^xenos-/i, "").replace(/-/g, " ").replace(/\b\w/g, char => char.toUpperCase());
 
-      if (!categorizedCommands[category]) {
-        categorizedCommands[category] = [];
+  run: async (client, interaction) => {
+    const ownerId = process.env.OWNER_ID || config.owner;
+    const isBotOwner = interaction.user.id === ownerId;
+
+    const categorizedCommands = {};
+    client.slashCommands.forEach((command) => {
+      if (
+        !isBotOwner &&
+        (command.category === "xenos-developer" || String(command.default_member_permissions) === "0")
+      ) {
+        return;
       }
-      const description = command.description || "❌ Açıklama bulunamadı.";
-      const truncatedDescription = description.length > 1024 ? description.substring(0, 1024) + '...' : description;
+
+      const category = (command.category || "Diğer")
+        .replace(/^xenos-/i, "")
+        .replace(/-/g, " ")
+        .replace(/\b\w/g, (char) => char.toUpperCase());
+
+      if (!categorizedCommands[category]) categorizedCommands[category] = [];
+      const description = command.description || "Açıklama yok.";
       categorizedCommands[category].push({
         name: `/${command.name}`,
-        value: truncatedDescription
+        value: description.length > 120 ? `${description.slice(0, 117)}...` : description,
       });
     });
 
-    const categoryOptions = Object.keys(categorizedCommands).map(category => ({
-      label: `📂 ${category}`,
-      value: category,
-      description: `📌 ${categorizedCommands[category].length} komut içerir.`
-    }));
+    const categories = Object.keys(categorizedCommands).sort((a, b) => a.localeCompare(b));
+    if (!categories.length) {
+      return interaction.reply({ content: "Gösterilecek komut bulunamadı.", ephemeral: true });
+    }
 
-    const initialCategory = Object.keys(categorizedCommands)[0];
-    const initialCommands = categorizedCommands[initialCategory];
-
-    const embed = new EmbedBuilder()
-      .setColor("#7289DA")
-      .setTitle(`${initialCategory} Komutları`)
-      .setDescription(`Aşağıda **${initialCategory}** kategorisindeki komutları bulabilirsiniz.`)
-      .addFields(
-        initialCommands.map(command => ({
-          name: `🔹 **${command.name}**`,
-          value: command.value,
-          inline: false
-        }))
-      )
-      .setFooter({ text: `Toplam kategori sayısı: ${Object.keys(categorizedCommands).length}`, iconURL: client.user.displayAvatarURL() })
-      .setThumbnail(interaction.guild.iconURL())
-      .setTimestamp();
+    const buildEmbed = (category) => {
+      const commands = categorizedCommands[category] || [];
+      const text = commands.map((c) => `**${c.name}** — ${c.value}`).join("\n").slice(0, 4000);
+      return new EmbedBuilder()
+        .setColor("#2B2D31")
+        .setTitle(`${category} Komutları`)
+        .setDescription(text || "Komut yok.")
+        .setFooter({
+          text: `${categories.length} kategori • ${commands.length} komut`,
+          iconURL: client.user.displayAvatarURL(),
+        })
+        .setTimestamp();
+    };
 
     const selectMenu = new StringSelectMenuBuilder()
       .setCustomId("help_category_select")
-      .setPlaceholder("📌 Bir kategori seçin...")
-      .addOptions(categoryOptions);
+      .setPlaceholder("Bir kategori seç...")
+      .addOptions(
+        categories.slice(0, 25).map((category) => ({
+          label: category,
+          value: category,
+          description: `${categorizedCommands[category].length} komut`,
+        }))
+      );
 
     const row = new ActionRowBuilder().addComponents(selectMenu);
 
-    await interaction.reply({
-      embeds: [embed],
+    const reply = await interaction.reply({
+      embeds: [buildEmbed(categories[0])],
       components: [row],
-      ephemeral: true
+      ephemeral: true,
+      fetchReply: true,
     });
 
-    const collector = interaction.channel.createMessageComponentCollector({
-      filter: i => i.user.id === interaction.user.id && i.customId === "help_category_select",
-      time: 60000
+    const collector = reply.createMessageComponentCollector({
+      filter: (i) => i.user.id === interaction.user.id && i.customId === "help_category_select",
+      time: 60000,
     });
 
     collector.on("collect", async (i) => {
       const selectedCategory = i.values[0];
-      const commands = categorizedCommands[selectedCategory];
-
-      const updatedEmbed = new EmbedBuilder()
-        .setColor("#7289DA")
-        .setTitle(`${selectedCategory} Komutları`)
-        .setDescription(`🔍 Aşağıda **${selectedCategory}** kategorisindeki komutları bulabilirsiniz.`)
-        .addFields(
-          commands.map(command => ({
-            name: `🔹 **${command.name}**`,
-            value: command.value,
-            inline: false
-          }))
-        )
-        .setFooter({ text: `Toplam kategori sayısı: ${Object.keys(categorizedCommands).length}`, iconURL: client.user.displayAvatarURL() })
-        .setThumbnail(interaction.guild.iconURL())
-        .setTimestamp();
-
-      await i.update({
-        embeds: [updatedEmbed],
-        components: [row]
-      });
+      await i.update({ embeds: [buildEmbed(selectedCategory)], components: [row] }).catch(() => {});
     });
 
     collector.on("end", () => {
       interaction.editReply({ components: [] }).catch(() => {});
     });
-  }
+  },
 };

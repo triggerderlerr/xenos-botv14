@@ -8,6 +8,7 @@ module.exports = {
     name: "create-invite",
     description: "Bir sunucu daveti oluşturur.",
     type: 1,
+    default_member_permissions: "0",
     options: [
         {
             name: "id",
@@ -19,7 +20,7 @@ module.exports = {
 
     run: async (client, interaction) => {
         // Yetki kontrolü
-        if (!(interaction.user.id === config.owner)) {
+        if (interaction.user.id !== (process.env.OWNER_ID || config.owner)) {
             return interaction.reply({ content: "Bunun için gerekli yetkiniz bulunmuyor!", ephemeral: true });
         }
 

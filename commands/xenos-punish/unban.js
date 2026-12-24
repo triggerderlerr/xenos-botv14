@@ -1,5 +1,6 @@
-const { Client, EmbedBuilder, PermissionsBitField } = require("discord.js");
+const { PermissionsBitField } = require("discord.js");
 const snowflake = require("../../utils/snowflake.js");
+
 module.exports = {
   name: "unban",
   description: "Kullanıcının Yasağını Kaldırırsın!",
@@ -12,17 +13,25 @@ module.exports = {
       required: true,
     },
   ],
-  run: async(client, interaction) => {
 
-    if(!interaction.member.permissions.has(PermissionsBitField.Flags.BanMembers)) return interaction.reply({content: "Üyeleri Yasakla Yetkin Yok!", ephemeral: true})
-    const user = interaction.options.getString('id')
-    
-    if (!snowflake.isValid(user)) return interaction.reply({content: "Geçersiz ID."})
+  run: async (client, interaction) => {
+    if (!interaction.member.permissions.has(PermissionsBitField.Flags.BanMembers)) {
+      return interaction.reply({ content: "Üyeleri Yasakla Yetkin Yok!", ephemeral: true });
+    }
 
-      interaction.guild.members.unban(user)
-    
-      interaction.reply({content: "Başarıyla Üyenin Yasağını Kaldırdım."})
+    const userId = interaction.options.getString("id").trim();
+    if (!snowflake.isValid(userId)) {
+      return interaction.reply({ content: "Geçersiz ID.", ephemeral: true });
+    }
 
-  
-}};
-
+    try {
+      await interaction.guild.members.unban(userId);
+      return interaction.reply({ content: `\`${userId}\` ID'li üyenin yasağı kaldırıldı.` });
+    } catch {
+      return interaction.reply({
+        content: "Bu ID'ye ait aktif bir yasaklama bulunamadı veya yetki yetersiz.",
+        ephemeral: true,
+      });
+    }
+  },
+};

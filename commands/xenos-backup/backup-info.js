@@ -1,6 +1,5 @@
 const { PermissionsBitField, EmbedBuilder } = require("discord.js");
-const fs = require("fs").promises;
-const { getSafeBackupPath, handleBackupAutocomplete } = require("../../utils/helpers/backup");
+const { isValidBackupId, getBackup, handleBackupAutocomplete } = require("../../utils/helpers/backup");
 
 module.exports = {
   name: "backup-info",
@@ -24,25 +23,17 @@ module.exports = {
     }
 
     const backupId = (interaction.options.getString("backup_id") || "").trim();
-    const backupPath = getSafeBackupPath(interaction.user.id, backupId);
-    if (!backupPath) {
+    if (!isValidBackupId(backupId)) {
       return interaction.reply({ content: "❌ Geçersiz yedek ID'si.", ephemeral: true });
     }
 
-    let backupData;
-    try {
-      const raw = await fs.readFile(backupPath, "utf-8");
-      backupData = JSON.parse(raw);
-    } catch (err) {
-      if (err && err.code === "ENOENT") {
-        return interaction.reply({ content: "❌ Belirtilen ID'ye ait bir yedek bulunamadı!", ephemeral: true });
-      }
-      console.error("[backup-info]", err);
-      return interaction.reply({ content: "❌ Yedek dosyası okunurken bir hata oluştu.", ephemeral: true });
+    const backupData = getBackup(interaction.user.id, backupId);
+    if (!backupData) {
+      return interaction.reply({ content: "❌ Belirtilen ID'ye ait bir yedek bulunamadı!", ephemeral: true });
     }
 
-    if (!backupData || !backupData.server) {
-      return interaction.reply({ content: "❌ Yedek dosyasındaki sunucu bilgileri eksik.", ephemeral: true });
+    if (!backupData.server) {
+      return interaction.reply({ content: "❌ Yedek verisindeki sunucu bilgileri eksik.", ephemeral: true });
     }
 
     const createdTs = Number.isFinite(backupData.createdAt) ? `<t:${Math.floor(backupData.createdAt / 1000)}:f>` : "Bilinmiyor";
@@ -51,7 +42,7 @@ module.exports = {
       : 0;
 
     const embed = new EmbedBuilder()
-      .setColor("#00FF00")
+      .setColor("#2B2D31")
       .setTitle(`Yedek Bilgisi: ${backupId}`)
       .addFields(
         { name: "Yedek İsmi", value: backupData.name || "İsimsiz", inline: true },
