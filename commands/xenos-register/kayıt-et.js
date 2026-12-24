@@ -64,23 +64,33 @@ module.exports = {
         if (!kayıtsız) return interaction.reply("Kayıtsız rolü ayarlanmamış!");
         if (!kayıtkanal) return interaction.reply("Kayıt kanalı ayarlanmamış!");
 
+        const roleObj = rol ? interaction.guild.roles.cache.get(rol) : null;
+        const kayitsizObj = kayıtsız ? interaction.guild.roles.cache.get(kayıtsız) : null;
+        if (cinsiyet !== "üye" && !roleObj) {
+            return interaction.reply({ content: `${cinsiyet === "kadın" ? "Kadın" : "Erkek"} rolü sunucuda bulunamadı (silinmiş olabilir)!`, ephemeral: true });
+        }
+        if (!kayitsizObj) {
+            return interaction.reply({ content: "Kayıtsız rolü sunucuda bulunamadı (silinmiş olabilir)!", ephemeral: true });
+        }
+
         if (getUser.roles.highest.position >= interaction.member.roles.highest.position) {
             return interaction.reply({ content: "Kendini ya da kendinden üst yetkilileri kayıt edemezsin!" });
         }
 
         let setName = getName[0].toUpperCase() + getName.slice(1);
+        const warnings = [];
 
-        setTimeout(() => {
-            getUser.setNickname(setName).catch(() => {});
-        }, 500);
-        
-        setTimeout(() => {
-            if (rol) interaction.guild.members.cache.get(getUser.id)?.roles.add(rol).catch(() => {});
-        }, 1500);
-        
-        setTimeout(() => {
-            interaction.guild.members.cache.get(getUser.id)?.roles.remove(kayıtsız).catch(() => {});
-        }, 2500);
+        await getUser.setNickname(setName).catch((e) => warnings.push(`İsim değiştirilemedi: ${e.message}`));
+        if (roleObj) {
+            try {
+                await getUser.roles.add(roleObj);
+            } catch (e) {
+                return interaction.reply({ content: `❌ Rol verilemedi (@${roleObj.name}): ${e.message}`, ephemeral: true });
+            }
+        } else if (cinsiyet === "üye" && rol) {
+            warnings.push("Kayıtlı üye rolü sunucuda bulunamadı (silinmiş olabilir).");
+        }
+        await getUser.roles.remove(kayitsizObj).catch((e) => warnings.push(`Kayıtsız rolü alınamadı: ${e.message}`));
 
         const sonsuz = await register.findWelcomeEmoji(interaction.guild, "infinity");
         
@@ -95,7 +105,7 @@ module.exports = {
    
    • Kayıt edilen **kullanıcı**: <@${getUser.id}>\n     
    • Kayıt işleminde **verilen isim**: ${setName}\n
-   • Kayıt işleminde **alınan rol**: <@&${kayıtsız}>${rol ? `\n   • Kayıt işleminde **verilen rol**: <@&${rol}>` : ""}
+   • Kayıt işleminde **alınan rol**: <@&${kayıtsız}>${roleObj ? `\n   • Kayıt işleminde **verilen rol**: <@&${roleObj.id}>` : ""}${warnings.length ? `\n\n⚠️ ${warnings.join(" | ")}` : ""}
    `)
             .setFooter({ text: `Komutu kullanan yetkili : ${interaction.user.tag}`, iconURL: `${interaction.user.displayAvatarURL({ dynamic: true })}` });
         if (kayıtgif) embed.setImage(`${kayıtgif}`);
