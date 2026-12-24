@@ -15,7 +15,7 @@ module.exports = {
 
         // Yeniden başlatma mesajı
 const embed = new EmbedBuilder()
-    .setColor('Random')
+    .setColor("#2B2D31")
     .setTitle('🔄 Bot Yeniden Başlatılıyor!')
     .setDescription('Bot, yeniden başlatılma sürecindedir. Lütfen bekleyin...')
     .setThumbnail(`${client.user.displayAvatarURL({ dynamic: true})}`)

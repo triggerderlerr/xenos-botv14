@@ -18,7 +18,7 @@ module.exports = {
 
         // Embed oluşturma
         const embed = new EmbedBuilder()
-            .setColor('Random')
+            .setColor("#2B2D31")
             .setTitle('🌐 Sunucu Listesi')
             .setThumbnail(client.user.displayAvatarURL({ dynamic: true }))
             .setFooter({ 

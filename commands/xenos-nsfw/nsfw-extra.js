@@ -39,7 +39,7 @@ module.exports = {
         const pgif = new Discord.EmbedBuilder()
           .setTitle('Enjoy :smiling_imp:')
           .setImage(response.data?.message)
-          .setColor("Random");
+          .setColor("#2B2D31");
         
         interaction.reply({ embeds: [pgif] });
       } catch (err) {

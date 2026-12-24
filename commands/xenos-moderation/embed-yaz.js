@@ -21,7 +21,7 @@ module.exports = {
 		const embed = new EmbedBuilder()
     .setAuthor({name: `${username}`,iconURL: `${avatar}`})
 			.setDescription(`> ${mesaj}`)
-			.setColor("Random")
+			.setColor("#2B2D31")
 			.setTimestamp()
     //  .setFooter({text: `Komutu kullanan : ${interaction.user.tag}`,iconURL: `${interaction.user.displayAvatarURL({ dynamic: true})}` })
 		await interaction.reply({embeds: [embed]});

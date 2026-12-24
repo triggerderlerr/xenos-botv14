@@ -40,7 +40,7 @@ module.exports = async (client, member) => {
     // kick system
     if (target && target.id === member.id) {
         const membeds = new EmbedBuilder()
-            .setColor("Random")
+            .setColor("#2B2D31")
             .setAuthor({
                 name: `${client.user.username} | Sunucudan Atıldı`,
                 iconURL: client.user.displayAvatarURL({ dynamic: true, size: 4096 }),
