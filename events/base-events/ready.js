@@ -12,7 +12,10 @@ module.exports = async (client) => {
             name: cmd.name,
             description: cmd.description || "",
             type: cmd.type || 1,
-            options: Array.isArray(cmd.options) ? cmd.options : []
+            options: Array.isArray(cmd.options) ? cmd.options : [],
+            ...(cmd.default_member_permissions !== undefined
+                ? { default_member_permissions: String(cmd.default_member_permissions) }
+                : {})
         }));
 
         const payload = JSON.stringify(apiCommands);
