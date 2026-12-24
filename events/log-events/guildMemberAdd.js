@@ -20,9 +20,9 @@ module.exports = async (client, member, reason) => {
     if (bot) member.guild.channels.cache.get(bot)?.setName(`🤖 Bot - ${member.guild.members.cache.filter(m => m.user && m.user.bot).size}`).catch(() => {});
   }
 
-  // Otorol: kayıt kanalı ayarlı olmasa da yeni gelen üyelere (botlar hariç) verilir
+  // Otorol: kayıt kanalı ayarlı olmasa da yeni gelen tüm üyelere (botlar dahil) verilir
   const otorolId = db.get(`otorol_${member.guild.id}`);
-  if (otorolId && !member.user?.bot && !member.roles.cache.has(otorolId)) {
+  if (otorolId && !member.roles.cache.has(otorolId)) {
     member.roles.add(otorolId)
       .then(() => console.log(`[OTOROL] ${member.guild.name} | ${member.user.tag} -> ${otorolId} verildi`))
       .catch((err) => console.error(`[OTOROL ERROR] ${member.guild.name} | ${member.user.tag} -> ${otorolId}:`, err.message));
