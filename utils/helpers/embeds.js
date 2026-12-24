@@ -4,7 +4,7 @@ module.exports = {
   // Event: channelCreate
   channelC: (client, channel) => {
     const channelCreate = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Yeni oda oluşturuldu`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -39,7 +39,7 @@ module.exports = {
   // Event: channelDelete
   channelD: (client, channel) => {
     const channelDelete = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kanal Silindi`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -68,7 +68,7 @@ module.exports = {
     var date = Date.now();
 
     const channelPins = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Mesaj Sabitlendi`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -91,7 +91,7 @@ module.exports = {
     var date = Date.now();
 
     const channelUpdateName = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Yeni Kanal Adı`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -119,7 +119,7 @@ module.exports = {
   // Event: channelUpdate
   channelUNSFW: (client, newChannel, oldChannel) => {
     const channelNSFW = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kanal Yaş Sınırlaması Güncellendi`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -156,7 +156,7 @@ module.exports = {
     var date = Date.now();
 
     const channelUpdateParent = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kanal Kategorisi Değiştirildi`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -194,7 +194,7 @@ module.exports = {
     var date = Date.now();
 
     const channelUpdateTopic = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kanal Konusu Değişti`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -232,7 +232,7 @@ module.exports = {
     var date = Date.now();
 
     const channelUpdateRatelimitPerUser = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kanal Yavaş Modu Değişti`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -270,7 +270,7 @@ module.exports = {
     var date = Date.now();
 
     const emojiCreate = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Yeni Emoji Eklendi`,
         iconURL: client.user.displayAvatarURL({ dynamic: 4096 }),
@@ -290,7 +290,7 @@ module.exports = {
     var date = Date.now();
 
     const emojiDelete = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Emoji Kaldırıldı`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -310,7 +310,7 @@ module.exports = {
     var date = Date.now();
 
     const emojiUpdate = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Emoji Adı Değiştirildi`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -328,7 +328,7 @@ module.exports = {
   // Event: guildBanAdd
   guildBA: (client, member, reason) => {
     const guildBanAdd = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kullanıcı Yasaklandı`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -356,7 +356,7 @@ module.exports = {
   // Event: guildBanRemove
   guildBR: (client, member, reason) => {
     const guildBanRemove = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Kullanıcının Yasağı Kaldırıldı`,
         iconURL: client.user.displayAvatarURL({ size: 4096 }),
@@ -380,7 +380,7 @@ module.exports = {
     var date = Date.now();
 
     const guildMemberAdd = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Sunucuya katıldı`,
         iconURL: client.user.displayAvatarURL({ dynamic: true, size: 4096 }),
@@ -401,7 +401,7 @@ module.exports = {
     var date = Date.now();
 
     const guildMemberRemove = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `${client.user.username} | Sunucudan Ayrıldı`,
         iconURL: client.user.displayAvatarURL({ dynamic: true, size: 4096 }),
@@ -424,7 +424,7 @@ module.exports = {
     var date = Date.now();
 
     const messageDelete = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `Bir mesaj silindi`,
         iconURL: client.user.displayAvatarURL({ dynamic: true }),
@@ -470,7 +470,7 @@ module.exports = {
     var date = Date.now();
 
     const messageUpdate = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `Mesaj Güncellendi (1/2)`,
         iconURL: client.user.displayAvatarURL({ dynamic: true }),
@@ -494,7 +494,7 @@ module.exports = {
     var date = Date.now();
 
     const messageUpdate = new EmbedBuilder()
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setAuthor({
         name: `Mesaj Güncellendi (2/2)`,
         iconURL: client.user.displayAvatarURL({ dynamic: true }),

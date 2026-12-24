@@ -509,7 +509,11 @@ const backupFile = path.join(__dirname, "utils/channels.json");
 
 function loadBackup() {
     if (!fs.existsSync(backupFile)) return {};
-    return JSON.parse(fs.readFileSync(backupFile, "utf-8"));
+    try {
+      return JSON.parse(fs.readFileSync(backupFile, "utf-8"));
+    } catch {
+      return {};
+    }
 }
 
 client.on("ready", async () => {

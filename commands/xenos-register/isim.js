@@ -47,8 +47,8 @@ module.exports = {
  // const username = client.user.username
 
     const embed = new Discord.EmbedBuilder()
-    .setAuthor({name: `${client.user.username}`,iconURL: `${client.user.displayAvatarURL({dynamic: true})}`,url: 'https://discord.gg/zGwFVQkX'})
-      .setColor('Random')
+    .setAuthor({ name: client.user.username, iconURL: client.user.displayAvatarURL({ dynamic: true }) })
+      .setColor('#2B2D31')
       .setTitle("İsim Değiştirildi!")
       .setDescription(`<@${getUser.id}> isimli kullanıcının adı başarıyla ${setName} ${getAge} olarak değiştirildi.\n`)  
       .setFooter({

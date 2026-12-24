@@ -41,7 +41,7 @@ module.exports = {
         Kayıt Gif = ${kayıtgif ? `[> Link <](${kayıtgif})` : "`Ayarlanmamış ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setThumbnail(client.user.displayAvatarURL({ dynamic: true }));
     
     const embed2 = new EmbedBuilder()
@@ -52,7 +52,7 @@ module.exports = {
         Link Engel = ${reklam === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setThumbnail(client.user.displayAvatarURL({ dynamic: true }));
     
     const embed3 = new EmbedBuilder()
@@ -65,7 +65,7 @@ module.exports = {
         Aktiflik Kanalı = ${statkanal4 ? `<#${statkanal4}>` : "`Ayarlanmamış ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setThumbnail(client.user.displayAvatarURL({ dynamic: true }));
     
     const embed4 = new EmbedBuilder()
@@ -75,7 +75,7 @@ module.exports = {
         Log Kanalı = ${logkanal ? `<#${logkanal}>` : "`Ayarlanmamış ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
-      .setColor("Random")
+      .setColor("#2B2D31")
       .setThumbnail(client.user.displayAvatarURL({ dynamic: true }));
 
     const row = new ActionRowBuilder()

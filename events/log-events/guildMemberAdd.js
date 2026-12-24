@@ -1,17 +1,6 @@
-const {
-  Client,
-  GatewayIntentBits,
-  Partials,
-  AuditLogEvent,
-  PermissionsBitField,
-  EmbedBuilder
-} = require("discord.js");
-
-const INTENTS = Object.values(GatewayIntentBits);
-const PARTIALS = Object.values(Partials);
+const { EmbedBuilder } = require("discord.js");
 const db = require("../../utils/database/kv");
 const moment = require('moment');
-const messages = require('../../utils/constants/messages');
 const embedBuilder = require('../../utils/helpers/embeds');
 const register = require('../../utils/register-system');
 
