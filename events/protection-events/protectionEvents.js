@@ -1,22 +1,12 @@
 const { AuditLogEvent } = require("discord.js");
 const db = require("../../utils/database/kv");
-const config = require("../../utils/constants/config.json");
 const { isTempVoiceChannel } = require("../../utils/tempVoice");
+const security = require("../../utils/helpers/security");
 
 module.exports = async (client) => {
   const updatingChannels = new Set();
   const updatingGuilds = new Set();
   const botCreatedChannels = new Set();
-
-  const isTrustedExecutor = (guild, executorId) => {
-    if (!executorId) return false;
-    const botOwnerId = process.env.OWNER_ID || config.owner;
-    return (
-      executorId === client.user?.id ||
-      executorId === guild.ownerId ||
-      executorId === botOwnerId
-    );
-  };
 
   async function isTrustedAction(guild, auditTypes, targetId) {
     const types = Array.isArray(auditTypes) ? auditTypes : [auditTypes];
@@ -26,7 +16,7 @@ module.exports = async (client) => {
       for (const entry of logs.entries.values()) {
         if (Date.now() - entry.createdTimestamp > 10000) continue;
         if (targetId && entry.target?.id && entry.target.id !== targetId) continue;
-        return isTrustedExecutor(guild, entry.executor?.id);
+        return await security.checkGuardPermission(client, guild, entry.executor?.id);
       }
     }
     return false;

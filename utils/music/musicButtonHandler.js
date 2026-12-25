@@ -11,7 +11,7 @@ module.exports = (client) => {
 
     if (!voiceChannel) {
       return interaction.reply({
-        content: '🚫 | Müzik butonlarını kullanabilmek için bir ses kanalında olmalısınız.',
+        content: 'Müzik butonlarını kullanmak için ses kanalında olman lazım.',
         ephemeral: true
       });
     }
@@ -19,14 +19,14 @@ module.exports = (client) => {
     const queue = musicManager.getQueue(guild.id);
     if (!queue) {
       return interaction.reply({
-        content: '🚫 | Şu anda çalan bir müzik bulunmuyor.',
+        content: 'Şu anda çalan müzik yok.',
         ephemeral: true
       });
     }
 
     if (queue.voiceChannel.id !== voiceChannel.id) {
       return interaction.reply({
-        content: `🚫 | Butonları kullanabilmek için bot ile aynı ses kanalında (<#${queue.voiceChannel.id}>) olmalısınız.`,
+        content: `Butonları kullanmak için botla aynı ses kanalında (<#${queue.voiceChannel.id}>) olman lazım.`,
         ephemeral: true
       });
     }
@@ -35,7 +35,7 @@ module.exports = (client) => {
     if (!queue.songs || queue.songs.length === 0) {
       const endedEmbed = new EmbedBuilder()
         .setColor('#FF9900')
-        .setDescription('🎵 | Kuyrukta çalan şarkı kalmadı. Yeni bir şarkı için `/play` kullanın.');
+        .setDescription('Kuyrukta şarkı kalmadı. Yeni şarkı için `/play` yazabilirsin.');
       return interaction.update({ embeds: [endedEmbed], components: [] }).catch(() => {});
     }
 
@@ -71,7 +71,7 @@ module.exports = (client) => {
           musicManager.stop(guild.id);
           const stopEmbed = new EmbedBuilder()
             .setColor('#ED4245')
-            .setDescription('⏹️ | Müzik durduruldu ve ses kanalından ayrılındı.');
+            .setDescription('Müzik durduruldu ve ses kanalından çıkıldı.');
           await interaction.update({ embeds: [stopEmbed], components: [] });
           break;
         }
@@ -110,7 +110,7 @@ module.exports = (client) => {
       console.error('[Music Button Error]', err);
       if (!interaction.replied && !interaction.deferred) {
         await interaction.reply({
-          content: '❌ | Buton işlemi sırasında bir hata oluştu.',
+          content: 'Buton işlemi sırasında hata oluştu.',
           ephemeral: true
         }).catch(() => {});
       }

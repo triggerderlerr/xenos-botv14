@@ -185,7 +185,7 @@ module.exports = (client) => {
           const res = await welcomeRegister(interaction, member, cinsiyet);
           return interaction.reply({ content: res.message, ephemeral: true });
         } catch (e) {
-          return interaction.reply({ content: "❌ " + e.message, ephemeral: true });
+          return interaction.reply({ content: e.message, ephemeral: true });
         }
       }
 
@@ -206,7 +206,7 @@ module.exports = (client) => {
         }
         await interaction.editReply(register.renderPage(interaction.guild));
         return interaction.followUp({
-          content: `✅ **${register.roleLabels[field]}** ayarlandı → <@&${roleId}>\n${register.isInstalled(interaction.guild.id) ? "Kanal izinleri bu role göre güncellendi." : ""}`,
+          content: `${register.roleLabels[field]} ayarlandı: <@&${roleId}>\n${register.isInstalled(interaction.guild.id) ? "Kanal izinleri bu role göre güncellendi." : ""}`,
           ephemeral: true
         });
       }
@@ -226,7 +226,7 @@ module.exports = (client) => {
         }
         await interaction.editReply(register.renderPage(interaction.guild));
         return interaction.followUp({
-          content: `✅ **Kayıt Kanalı** ayarlandı → <#${channelId}>\n${register.isInstalled(interaction.guild.id) ? "Yeni kanala kayıt sistemi izinleri uygulandı." : ""}`,
+          content: `Kayıt kanalı ayarlandı: <#${channelId}>\n${register.isInstalled(interaction.guild.id) ? "Yeni kanala kayıt sistemi izinleri uygulandı." : ""}`,
           ephemeral: true
         });
       }
@@ -243,7 +243,7 @@ module.exports = (client) => {
         }
 
         db.set(`kayıtgif_${interaction.guild.id}`, url);
-        await interaction.reply({ content: `✅ **Kayıt Gif** ayarlandı → [Link](${url})`, ephemeral: true });
+        await interaction.reply({ content: `Kayıt GIF ayarlandı: [Link](${url})`, ephemeral: true });
         await register.refreshPanel(interaction.guild);
         return;
       }
@@ -282,18 +282,18 @@ module.exports = (client) => {
           const res = await register.runSetup(guild);
           const types = register.getTypes(guild.id);
           const rolSatir = [
-            types.erkek ? `**Erkek:** <@&${res.erkek}>` : null,
-            types.kadın ? `**Kadın:** <@&${res.kadın}>` : null,
-            types.üye ? `**Üye:** <@&${res.üye}>` : null
-          ].filter(Boolean).join(" • ");
+            types.erkek ? `Erkek: <@&${res.erkek}>` : null,
+            types.kadın ? `Kadın: <@&${res.kadın}>` : null,
+            types.üye ? `Üye: <@&${res.üye}>` : null
+          ].filter(Boolean).join(", ");
           const embed = new EmbedBuilder()
             .setColor("#2ECC71")
-            .setTitle("✅ Kayıt Sistemi Kuruldu")
+            .setTitle("Kayıt Sistemi Kuruldu")
             .setDescription(
-              `**Kayıtsız:** <@&${res.kayitsiz}> • **Yetkili:** <@&${res.yetkili}>\n` +
+              `Kayıtsız: <@&${res.kayitsiz}>\nYetkili: <@&${res.yetkili}>\n` +
               `${rolSatir}\n\n` +
-              `**Kategori:** ${res.kategori.name} • **Kayıt:** <#${res.kanal.id}> • **Teyit:** ${res.teyit.map(vc => `<#${vc.id}>`).join(" ")}\n\n` +
-              `🔒 **Kayıtsız** rolü ${res.restrictedCount} kanaldan gizlendi (sadece kayıt kategorisini görebilir).`
+              `Kategori: ${res.kategori.name}\nKayıt kanalı: <#${res.kanal.id}>\nTeyit kanalları: ${res.teyit.map(vc => `<#${vc.id}>`).join(" ")}\n\n` +
+              `Kayıtsız rolü ${res.restrictedCount} kanaldan gizlendi (sadece kayıt kategorisini görebilir).`
             )
             .setFooter({ text: res.createdRoleCount || res.createdChannelCount ? "Yeni oluşturulan roller/kanallar Kaldır ile temizlenir." : "Mevcut roller/kanallar kullanıldı." })
             .setTimestamp();
@@ -313,11 +313,11 @@ module.exports = (client) => {
           const res = await register.runTeardown(guild);
           let desc = `Sistem için kullanılan **${res.rol}** rol ve **${res.kanal}** kanal silindi, **${res.kısıt}** kanaldaki görünürlük kısıtlaması geri alındı.`;
           if (res.errors && res.errors.length) {
-            desc += "\n\n⚠️ **Silinemeyenler:**\n" + res.errors.slice(0, 8).map(x => "• " + x).join("\n") + (res.errors.length > 8 ? `\n+${res.errors.length - 8} hata daha` : "");
+            desc += "\n\nSilinemeyenler:\n" + res.errors.slice(0, 8).map(x => "- " + x).join("\n") + (res.errors.length > 8 ? `\n+${res.errors.length - 8} hata daha` : "");
           }
           const embed = new EmbedBuilder()
             .setColor("#E74C3C")
-            .setTitle("❌ Kayıt Sistemi Kaldırıldı")
+            .setTitle("Kayıt Sistemi Kaldırıldı")
             .setDescription(desc)
             .setTimestamp();
           await interaction.editReply(register.renderPage(guild));

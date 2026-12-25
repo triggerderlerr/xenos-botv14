@@ -50,7 +50,7 @@ async function buildTranscript(channel) {
     })
     .join("\n\n");
 
-  return Buffer.from(`Ticket geçmişi — #${channel.name}\n\n${text}`, "utf-8");
+  return Buffer.from(`Ticket geçmişi - #${channel.name}\n\n${text}`, "utf-8");
 }
 
 function ticketActionRow() {
@@ -159,7 +159,7 @@ function registerTicketHandler(client) {
           )
           .addFields(
             { name: "Durum", value: "Beklemede", inline: true },
-            { name: "Yetkili", value: "—", inline: true }
+            { name: "Yetkili", value: "-", inline: true }
           )
           .setTimestamp();
 
@@ -261,7 +261,7 @@ function registerTicketHandler(client) {
           if (file) {
             await logChannel
               .send({
-                content: `Destek geçmişi: **#${channel.name}** — Çözen: ${interaction.user.tag}`,
+                content: `Destek geçmişi: **#${channel.name}** - Çözen: ${interaction.user.tag}`,
                 files: [{ attachment: file, name: `destek_${channel.id}.txt` }],
               })
               .catch(() => {});

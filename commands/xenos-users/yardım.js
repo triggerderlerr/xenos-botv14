@@ -40,13 +40,13 @@ module.exports = {
 
     const buildEmbed = (category) => {
       const commands = categorizedCommands[category] || [];
-      const text = commands.map((c) => `**${c.name}** — ${c.value}`).join("\n").slice(0, 4000);
+      const text = commands.map((c) => `**${c.name}**: ${c.value}`).join("\n").slice(0, 4000);
       return new EmbedBuilder()
         .setColor("#2B2D31")
         .setTitle(`${category} Komutları`)
         .setDescription(text || "Komut yok.")
         .setFooter({
-          text: `${categories.length} kategori • ${commands.length} komut`,
+          text: `${categories.length} kategori, ${commands.length} komut`,
           iconURL: client.user.displayAvatarURL(),
         })
         .setTimestamp();

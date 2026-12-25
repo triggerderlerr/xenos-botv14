@@ -2,12 +2,15 @@ const { AuditLogEvent, EmbedBuilder } = require("discord.js");
 const db = require("../../utils/database/kv");
 const embedBuilder = require("../../utils/helpers/embeds");
 const welcomeCard = require("../../utils/helpers/welcomeCard");
+const inviteTracker = require("../../utils/helpers/inviteTracker");
 
 const STATS_COOLDOWN_MS = 15000;
 const statsLastUpdate = new Map();
 
 module.exports = async (client, member) => {
   const guildId = member.guild.id;
+
+  await inviteTracker.handleMemberLeaveInvite(member).catch(() => {});
 
   // 1) Stats sistemi açıksa kanal sayılarını rate-limit güvenli şekilde güncelle
   if (db.get(`statsdurum_${guildId}`) === "açık") {

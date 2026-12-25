@@ -1,4 +1,5 @@
 const { PermissionsBitField, ButtonBuilder, ButtonStyle, ActionRowBuilder } = require("discord.js");
+const punishSystem = require("../../utils/helpers/punishSystem");
 
 module.exports = {
   name: "ban",
@@ -74,6 +75,11 @@ module.exports = {
       if (confirmation.customId === "confirm") {
         try {
           await interaction.guild.members.ban(user.id, { reason });
+          punishSystem.addSicilRecord(interaction.guild.id, user.id, {
+            type: "ban",
+            reason,
+            moderatorId: interaction.user.id,
+          });
           await confirmation.update({
             content: `<@${user.id}> isimli üye **${reason}** sebebiyle yasaklandı.`,
             components: [],

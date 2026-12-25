@@ -44,12 +44,20 @@ module.exports = {
       .setColor("#2B2D31")
       .setThumbnail(client.user.displayAvatarURL({ dynamic: true }));
     
+    const antiRaid = db.get(`antiRaid_${interaction.guild.id}`);
+    const jailCfg = db.get(`jailCfg_${interaction.guild.id}`);
+    const wordGameCfg = db.get(`wordGame_${interaction.guild.id}`);
+    const inviteCfg = db.get(`inviteCfg_${interaction.guild.id}`);
+    const levelCfg = db.get(`levelCfg_${interaction.guild.id}`);
+
     const embed2 = new EmbedBuilder()
       .setTitle(`${interaction.guild.name} - Veritabanı`)
       .setDescription(`**・Koruma Sistemi ↷**\n
-        Küfür Engel = ${kufur === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
-        Anti Spam = ${antispam === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
-        Link Engel = ${reklam === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
+        Küfür Engel = ${kufur === 'açık' ? "`Açık`" : "`Kapalı`"}
+        Anti Spam = ${antispam === 'açık' ? "`Açık`" : "`Kapalı`"}
+        Link Engel = ${reklam === 'açık' ? "`Açık`" : "`Kapalı`"}
+        Anti-Raid = ${antiRaid?.enabled ? "`Açık`" : "`Kapalı`"}
+        Karantina Rolü = ${jailCfg?.roleId ? `<@&${jailCfg.roleId}>` : "`Ayarlanmamış`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
       .setColor("#2B2D31")
@@ -57,11 +65,13 @@ module.exports = {
     
     const embed3 = new EmbedBuilder()
       .setTitle(`${interaction.guild.name} - Veritabanı`)
-      .setDescription(`**・Stats Sistemi ↷**\n
-        Stats Durum = ${statsdurum === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
-        Toplam Üye Kanalı = ${statkanal1 ? `<#${statkanal1}>` : "`Ayarlanmamış ❌`"}
-        Toplam Kullanıcı Kanalı = ${statkanal2 ? `<#${statkanal2}>` : "`Ayarlanmamış ❌`"}
-        Bot Sayısı Kanalı = ${statkanal3 ? `<#${statkanal3}>` : "`Ayarlanmamış ❌`"}
+      .setDescription(`**・Stats ve Oyun ↷**\n
+        Stats Durum = ${statsdurum === 'açık' ? "`Açık`" : "`Kapalı`"}
+        Toplam Üye Kanalı = ${statkanal1 ? `<#${statkanal1}>` : "`Ayarlanmamış`"}
+        Toplam Kullanıcı Kanalı = ${statkanal2 ? `<#${statkanal2}>` : "`Ayarlanmamış`"}
+        Bot Sayısı Kanalı = ${statkanal3 ? `<#${statkanal3}>` : "`Ayarlanmamış`"}
+        Seviye Bildirimi = ${levelCfg?.mode === 'channel' && levelCfg.logChannelId ? `<#${levelCfg.logChannelId}>` : levelCfg?.mode === 'current' ? "`Yazılan kanal`" : "`Kapalı`"}
+        Kelime Oyunu = ${wordGameCfg?.enabled && wordGameCfg.channelId ? `<#${wordGameCfg.channelId}>` : "`Kapalı`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
       .setColor("#2B2D31")
@@ -73,10 +83,11 @@ module.exports = {
     const embed4 = new EmbedBuilder()
       .setTitle(`${interaction.guild.name} - Veritabanı`)
       .setDescription(`**・Log Sistemi ↷**\n
-        Log Durum = ${logdurum === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
-        Log Kanalı = ${logkanal ? `<#${logkanal}>` : "`Ayarlanmamış ❌`"}
-        Gelen-Giden Kanalı = ${gelenGidenKanal ? `<#${gelenGidenKanal}>` : "`Ayarlanmamış ❌`"}
-        Görsel Kart = ${gelenGidenGorsel ? "`Açık ✅`" : "`Kapalı ❌`"}
+        Log Durum = ${logdurum === 'açık' ? "`Açık`" : "`Kapalı`"}
+        Log Kanalı = ${logkanal ? `<#${logkanal}>` : "`Ayarlanmamış`"}
+        Gelen-Giden Kanalı = ${gelenGidenKanal ? `<#${gelenGidenKanal}>` : "`Ayarlanmamış`"}
+        Görsel Kart = ${gelenGidenGorsel ? "`Açık`" : "`Kapalı`"}
+        Davet Kanalı = ${inviteCfg?.channelId ? `<#${inviteCfg.channelId}>` : "`Ayarlanmamış`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
       .setColor("#2B2D31")

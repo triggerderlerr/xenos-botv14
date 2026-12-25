@@ -26,7 +26,7 @@ const WIN_LINES = [
 const DIFFICULTY_LABELS = {
   easy: "Kolay",
   medium: "Orta",
-  hard: "Zor (Yenilmez)",
+  hard: "Zor",
 };
 
 const activeGames = new Map();
@@ -51,10 +51,10 @@ function countUserActiveGames(guildId, userId) {
 
 function canStartGame(guildId, p1Id, p2Id, isBot) {
   if (countUserActiveGames(guildId, p1Id) >= MAX_ACTIVE_GAMES_PER_USER) {
-    return "🚫 | Aynı anda en fazla **2 aktif** oyunun olabilir. Önce mevcut oyununu bitir veya pes et.";
+    return "Aynı anda en fazla **2 aktif** oyunun olabilir. Önce mevcut oyununu bitir veya pes et.";
   }
   if (!isBot && countUserActiveGames(guildId, p2Id) >= MAX_ACTIVE_GAMES_PER_USER) {
-    return "🚫 | Rakibinin zaten **2 aktif** oyunu var. Biraz sonra tekrar dene.";
+    return "Rakibinin zaten **2 aktif** oyunu var. Biraz sonra tekrar dene.";
   }
   return null;
 }
@@ -255,11 +255,11 @@ function renderXoxView(game) {
   if (game.status === "invite") {
     const embed = new EmbedBuilder()
       .setColor("#3B82F6")
-      .setTitle("❌⭕ XOX Düello Daveti")
+      .setTitle("XOX Daveti")
       .setDescription(
         `<@${game.p1.id}>, <@${game.p2.id}> kullanıcısını **XOX** maçına davet etti!\n\n` +
-        `• **Mod:** ${modeLabel}\n` +
-        `• **Süre:** <t:${Math.floor((Date.now() + INVITE_TIMEOUT_MS) / 1000)}:R> dolacak.`
+        `Mod: ${modeLabel}\n` +
+        `Süre: <t:${Math.floor((Date.now() + INVITE_TIMEOUT_MS) / 1000)}:R> dolacak.`
       )
       .setTimestamp();
     return { embeds: [embed], components: buildInviteComponents("xox", game.id) };
@@ -323,17 +323,17 @@ function renderXoxView(game) {
   if (game.status === "finished") {
     if (game.winner === "draw") {
       color = "#F59E0B";
-      statusText = "🤝 **Oyun berabere bitti!**";
+      statusText = "Oyun berabere bitti.";
     } else if (game.finishReason === "forfeit") {
       color = "#10B981";
-      statusText = `🏳️ <@${game.loser.id}> pes etti! Kazanan: <@${game.winner.id}>`;
+      statusText = `<@${game.loser.id}> pes etti. Kazanan: <@${game.winner.id}>`;
     } else if (game.finishReason === "timeout") {
       color = "#F43F5E";
-      statusText = `⌛ Süre doldu! Kazanan: <@${game.winner.id}>`;
+      statusText = `Süre doldu. Kazanan: <@${game.winner.id}>`;
     } else {
       color = "#10B981";
       const mark = game.winner.id === game.p1.id ? "❌" : "⭕";
-      statusText = `🏆 **Tebrikler <@${game.winner.id}> (${mark}) kazandı!**`;
+      statusText = `<@${game.winner.id}> (${mark}) kazandı.`;
     }
   } else if (game.status === "cancelled") {
     color = "#64748B";
@@ -342,10 +342,10 @@ function renderXoxView(game) {
 
   const embed = new EmbedBuilder()
     .setColor(color)
-    .setTitle("❌⭕ XOX (Tic-Tac-Toe)")
+    .setTitle("XOX")
     .setDescription(
       `❌ <@${game.p1.id}>  **vs**  ⭕ <@${game.p2.id}>\n` +
-      `**Mod:** ${modeLabel}\n\n${statusText}`
+      `Mod: ${modeLabel}\n\n${statusText}`
     )
     .setTimestamp();
 
@@ -405,11 +405,11 @@ function scheduleRematchTimeout(game) {
 async function createXoxGame(client, interaction, opponentUser, difficulty = "medium") {
   const isBot = !opponentUser || opponentUser.id === client.user.id;
   if (!isBot && opponentUser.id === interaction.user.id) {
-    return interaction.reply({ content: "🚫 | Kendinle XOX oynayamazsın!", ephemeral: true });
+    return interaction.reply({ content: "Kendinle XOX oynayamazsın!", ephemeral: true });
   }
   if (!isBot && opponentUser.bot) {
     return interaction.reply({
-      content: "🚫 | Başka botlarla oynayamazsın. Bot'a karşı oynamak için rakip seçme veya beni seç.",
+      content: "Başka botlarla oynayamazsın. Bot'a karşı oynamak için rakip seçme veya beni seç.",
       ephemeral: true,
     });
   }
@@ -455,7 +455,7 @@ async function createXoxGame(client, interaction, opponentUser, difficulty = "me
     scheduleXoxTurnTimeout(game);
   } else {
     setGameTimer(game, INVITE_TIMEOUT_MS, () =>
-      expireMessage(game, "⌛ | Davet süresi dolduğu için XOX karşılaşması iptal edildi.")
+      expireMessage(game, "Davet süresi dolduğu için XOX karşılaşması iptal edildi.")
     );
   }
   return reply;
@@ -468,7 +468,7 @@ async function handleXoxButton(interaction, game, action) {
   if (game.status === "invite") {
     if (action === "accept") {
       if (userId !== game.p2.id) {
-        return interaction.reply({ content: "🚫 | Bu daveti yalnızca davet edilen kişi kabul edebilir.", ephemeral: true });
+        return interaction.reply({ content: "Bu daveti yalnızca davet edilen kişi kabul edebilir.", ephemeral: true });
       }
       game.status = "playing";
       const starter = Math.random() < 0.5 ? "p1" : "p2";
@@ -479,20 +479,20 @@ async function handleXoxButton(interaction, game, action) {
     }
     if (action === "decline") {
       if (userId !== game.p2.id) {
-        return interaction.reply({ content: "🚫 | Bu daveti yalnızca davet edilen kişi reddedebilir.", ephemeral: true });
+        return interaction.reply({ content: "Bu daveti yalnızca davet edilen kişi reddedebilir.", ephemeral: true });
       }
       game.status = "cancelled";
-      game.cancelText = `❌ <@${game.p2.id}> XOX davetini reddetti.`;
+      game.cancelText = `<@${game.p2.id}> XOX davetini reddetti.`;
       game.allowRematch = false;
       deleteGame(game);
       return interaction.update(renderXoxView(game)).catch(() => {});
     }
     if (action === "cancel") {
       if (userId !== game.p1.id) {
-        return interaction.reply({ content: "🚫 | Daveti yalnızca gönderen kişi iptal edebilir.", ephemeral: true });
+        return interaction.reply({ content: "Daveti yalnızca gönderen kişi iptal edebilir.", ephemeral: true });
       }
       game.status = "cancelled";
-      game.cancelText = `🚫 <@${game.p1.id}> XOX davetini iptal etti.`;
+      game.cancelText = `<@${game.p1.id}> XOX davetini iptal etti.`;
       game.allowRematch = false;
       deleteGame(game);
       return interaction.update(renderXoxView(game)).catch(() => {});
@@ -502,10 +502,10 @@ async function handleXoxButton(interaction, game, action) {
 
   if (action === "rematch") {
     if (!isParticipant) {
-      return interaction.reply({ content: "🚫 | Bu oyunun rövanşını yalnızca oyuncular başlatabilir.", ephemeral: true });
+      return interaction.reply({ content: "Bu oyunun rövanşını yalnızca oyuncular başlatabilir.", ephemeral: true });
     }
     if (game.status !== "finished" || !game.allowRematch) {
-      return interaction.reply({ content: "⌛ | Rövanş süresi dolmuş.", ephemeral: true });
+      return interaction.reply({ content: "Rövanş süresi dolmuş.", ephemeral: true });
     }
     game.board = Array(9).fill(null);
     game.winner = null;
@@ -522,12 +522,12 @@ async function handleXoxButton(interaction, game, action) {
   }
 
   if (game.status !== "playing") {
-    return interaction.reply({ content: "⌛ | Bu karşılaşma sona ermiş.", ephemeral: true });
+    return interaction.reply({ content: "Bu karşılaşma sona ermiş.", ephemeral: true });
   }
 
   if (action === "forfeit") {
     if (!isParticipant) {
-      return interaction.reply({ content: "🚫 | Bu oyunda değilsin.", ephemeral: true });
+      return interaction.reply({ content: "Bu oyunda değilsin.", ephemeral: true });
     }
     const loserKey = userId === game.p1.id ? "p1" : "p2";
     const winnerKey = loserKey === "p1" ? "p2" : "p1";
@@ -549,13 +549,13 @@ async function handleXoxButton(interaction, game, action) {
   }
 
   if (!isParticipant) {
-    return interaction.reply({ content: "🚫 | Bu oyunun oyuncusu değilsin.", ephemeral: true });
+    return interaction.reply({ content: "Bu oyunun oyuncusu değilsin.", ephemeral: true });
   }
   if (game[game.turn].id !== userId) {
-    return interaction.reply({ content: "⏳ | Şu an senin sıran değil!", ephemeral: true });
+    return interaction.reply({ content: "Şu an senin sıran değil!", ephemeral: true });
   }
   if (game.board[idx] !== null) {
-    return interaction.reply({ content: "🚫 | Bu kare zaten dolu!", ephemeral: true });
+    return interaction.reply({ content: "Bu kare zaten dolu!", ephemeral: true });
   }
 
   const playerMark = game.turn === "p1" ? "X" : "O";
@@ -764,7 +764,7 @@ function buildDuelActionRows(game) {
 }
 
 function formatFighterField(player, fighter, isTurn) {
-  const shieldBadge = fighter.shield ? " • 🛡️ **Kalkan Aktif**" : "";
+  const shieldBadge = fighter.shield ? " (Kalkan açık)" : "";
   const turnArrow = isTurn ? "▶️ " : "";
   return {
     name: `${turnArrow}${player.displayName}${shieldBadge}`,
@@ -779,30 +779,30 @@ function renderDuelView(game) {
   if (game.status === "invite") {
     const embed = new EmbedBuilder()
       .setColor("#F97316")
-      .setTitle("⚔️ Taktiksel Düello Daveti")
+      .setTitle("Düello Daveti")
       .setDescription(
         `<@${game.p1.id}>, <@${game.p2.id}> kullanıcısına **Düello** meydan okuması gönderdi!\n\n` +
-        `• **Süre:** <t:${Math.floor((Date.now() + INVITE_TIMEOUT_MS) / 1000)}:R> dolacak.`
+        `Süre: <t:${Math.floor((Date.now() + INVITE_TIMEOUT_MS) / 1000)}:R> dolacak.`
       )
       .setTimestamp();
     return { embeds: [embed], components: buildDuelActionRows(game) };
   }
 
   let color = "#2B2D31";
-  let header = `**Tur ${game.turnCount}** • Sıra: <@${game[game.turn].id}>`;
+  let header = `Tur ${game.turnCount}, sıra: <@${game[game.turn].id}>`;
 
   if (game.status === "finished") {
     const winnerKey = game.winner.id === game.p1.id ? "p1" : "p2";
     const remainingHp = game.fighters[winnerKey].hp;
     if (game.finishReason === "forfeit") {
       color = "#10B981";
-      header = `🏳️ <@${game.loser.id}> pes etti! Kazanan: <@${game.winner.id}> (**${remainingHp} HP** kaldı • **${game.turnCount}** tur)`;
+      header = `<@${game.loser.id}> pes etti. Kazanan: <@${game.winner.id}> (${remainingHp} HP kaldı, ${game.turnCount} tur)`;
     } else if (game.finishReason === "timeout") {
       color = "#F43F5E";
-      header = `⌛ Süre doldu! Kazanan: <@${game.winner.id}> (**${remainingHp} HP** kaldı • **${game.turnCount}** tur)`;
+      header = `Süre doldu. Kazanan: <@${game.winner.id}> (${remainingHp} HP kaldı, ${game.turnCount} tur)`;
     } else {
       color = "#10B981";
-      header = `🏆 **<@${game.winner.id}> düelloyu kazandı!** (**${remainingHp} HP** kaldı • **${game.turnCount}** tur)`;
+      header = `<@${game.winner.id}> düelloyu kazandı. (${remainingHp} HP kaldı, ${game.turnCount} tur)`;
     }
   } else if (game.status === "cancelled") {
     color = "#64748B";
@@ -810,18 +810,18 @@ function renderDuelView(game) {
   }
 
   const logBlock = game.logs.length
-    ? game.logs.slice(-3).map((l) => `• ${l}`).join("\n")
-    : "• Düello başladı! İlk hamleni seç.";
+    ? game.logs.slice(-3).map((l) => `- ${l}`).join("\n")
+    : "Düello başladı, ilk hamleni seç.";
 
   const embed = new EmbedBuilder()
     .setColor(color)
-    .setTitle("⚔️ Taktiksel Düello")
+    .setTitle("Düello")
     .setDescription(`${header}\n\n${logBlock}`)
     .addFields(
       formatFighterField(game.p1, game.fighters.p1, game.status === "playing" && game.turn === "p1"),
       formatFighterField(game.p2, game.fighters.p2, game.status === "playing" && game.turn === "p2")
     )
-    .setFooter({ text: "Kalkan: normal hasarı %60 azaltır • Ulti: kalkanı deler (100⚡)" })
+    .setFooter({ text: "Kalkan normal hasarı %60 azaltır, Ulti (100 enerji) kalkanı deler." })
     .setTimestamp();
 
   return { embeds: [embed], components: buildDuelActionRows(game) };
@@ -847,11 +847,11 @@ function scheduleDuelTurnTimeout(game) {
 async function createDuelGame(client, interaction, opponentUser) {
   const isBot = !opponentUser || opponentUser.id === client.user.id;
   if (!isBot && opponentUser.id === interaction.user.id) {
-    return interaction.reply({ content: "🚫 | Kendinle düello yapamazsın!", ephemeral: true });
+    return interaction.reply({ content: "Kendinle düello yapamazsın!", ephemeral: true });
   }
   if (!isBot && opponentUser.bot) {
     return interaction.reply({
-      content: "🚫 | Başka botlarla düello yapamazsın. Bot'a karşı oynamak için rakip seçme veya beni seç.",
+      content: "Başka botlarla düello yapamazsın. Bot'a karşı oynamak için rakip seçme veya beni seç.",
       ephemeral: true,
     });
   }
@@ -900,7 +900,7 @@ async function createDuelGame(client, interaction, opponentUser) {
     scheduleDuelTurnTimeout(game);
   } else {
     setGameTimer(game, INVITE_TIMEOUT_MS, () =>
-      expireMessage(game, "⌛ | Davet süresi dolduğu için düello iptal edildi.")
+      expireMessage(game, "Davet süresi dolduğu için düello iptal edildi.")
     );
   }
   return reply;
@@ -913,7 +913,7 @@ async function handleDuelButton(interaction, game, action) {
   if (game.status === "invite") {
     if (action === "accept") {
       if (userId !== game.p2.id) {
-        return interaction.reply({ content: "🚫 | Bu daveti yalnızca davet edilen kişi kabul edebilir.", ephemeral: true });
+        return interaction.reply({ content: "Bu daveti yalnızca davet edilen kişi kabul edebilir.", ephemeral: true });
       }
       game.status = "playing";
       const starter = Math.random() < 0.5 ? "p1" : "p2";
@@ -924,20 +924,20 @@ async function handleDuelButton(interaction, game, action) {
     }
     if (action === "decline") {
       if (userId !== game.p2.id) {
-        return interaction.reply({ content: "🚫 | Bu daveti yalnızca davet edilen kişi reddedebilir.", ephemeral: true });
+        return interaction.reply({ content: "Bu daveti yalnızca davet edilen kişi reddedebilir.", ephemeral: true });
       }
       game.status = "cancelled";
-      game.cancelText = `❌ <@${game.p2.id}> düello davetini reddetti.`;
+      game.cancelText = `<@${game.p2.id}> düello davetini reddetti.`;
       game.allowRematch = false;
       deleteGame(game);
       return interaction.update(renderDuelView(game)).catch(() => {});
     }
     if (action === "cancel") {
       if (userId !== game.p1.id) {
-        return interaction.reply({ content: "🚫 | Daveti yalnızca gönderen kişi iptal edebilir.", ephemeral: true });
+        return interaction.reply({ content: "Daveti yalnızca gönderen kişi iptal edebilir.", ephemeral: true });
       }
       game.status = "cancelled";
-      game.cancelText = `🚫 <@${game.p1.id}> düello davetini iptal etti.`;
+      game.cancelText = `<@${game.p1.id}> düello davetini iptal etti.`;
       game.allowRematch = false;
       deleteGame(game);
       return interaction.update(renderDuelView(game)).catch(() => {});
@@ -947,10 +947,10 @@ async function handleDuelButton(interaction, game, action) {
 
   if (action === "rematch") {
     if (!isParticipant) {
-      return interaction.reply({ content: "🚫 | Rövanşı yalnızca oyuncular başlatabilir.", ephemeral: true });
+      return interaction.reply({ content: "Rövanşı yalnızca oyuncular başlatabilir.", ephemeral: true });
     }
     if (game.status !== "finished" || !game.allowRematch) {
-      return interaction.reply({ content: "⌛ | Rövanş süresi dolmuş.", ephemeral: true });
+      return interaction.reply({ content: "Rövanş süresi dolmuş.", ephemeral: true });
     }
     game.fighters = { p1: createFreshFighter(), p2: createFreshFighter() };
     game.logs = [];
@@ -968,12 +968,12 @@ async function handleDuelButton(interaction, game, action) {
   }
 
   if (game.status !== "playing") {
-    return interaction.reply({ content: "⌛ | Bu düello sona ermiş.", ephemeral: true });
+    return interaction.reply({ content: "Bu düello sona ermiş.", ephemeral: true });
   }
 
   if (action === "forfeit") {
     if (!isParticipant) {
-      return interaction.reply({ content: "🚫 | Bu düelloda değilsin.", ephemeral: true });
+      return interaction.reply({ content: "Bu düelloda değilsin.", ephemeral: true });
     }
     const loserKey = userId === game.p1.id ? "p1" : "p2";
     const winnerKey = loserKey === "p1" ? "p2" : "p1";
@@ -986,10 +986,10 @@ async function handleDuelButton(interaction, game, action) {
   }
 
   if (!isParticipant) {
-    return interaction.reply({ content: "🚫 | Bu düellonun oyuncusu değilsin.", ephemeral: true });
+    return interaction.reply({ content: "Bu düellonun oyuncusu değilsin.", ephemeral: true });
   }
   if (game[game.turn].id !== userId) {
-    return interaction.reply({ content: "⏳ | Şu an senin sıran değil!", ephemeral: true });
+    return interaction.reply({ content: "Şu an senin sıran değil!", ephemeral: true });
   }
 
   const attackerKey = game.turn;
@@ -1002,7 +1002,7 @@ async function handleDuelButton(interaction, game, action) {
     action
   );
   if (!result.ok) {
-    return interaction.reply({ content: `🚫 | ${result.error}`, ephemeral: true });
+    return interaction.reply({ content: `${result.error}`, ephemeral: true });
   }
 
   game.logs.push(result.log);
@@ -1070,13 +1070,13 @@ function registerGameHandler(client) {
           .catch(() => {});
       }
       return interaction
-        .reply({ content: "⌛ | Bu karşılaşma sona ermiş veya süresi dolmuş.", ephemeral: true })
+        .reply({ content: "Bu karşılaşma sona ermiş veya süresi dolmuş.", ephemeral: true })
         .catch(() => {});
     }
 
     if (game.busy) {
       return interaction
-        .reply({ content: "⏳ | Bir önceki hamle işleniyor, lütfen bekle.", ephemeral: true })
+        .reply({ content: "Bir önceki hamle işleniyor, lütfen bekle.", ephemeral: true })
         .catch(() => {});
     }
 

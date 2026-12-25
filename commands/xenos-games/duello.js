@@ -2,7 +2,7 @@ const { createDuelGame } = require("../../utils/helpers/games");
 
 module.exports = {
   name: "duello",
-  description: "Butonlu taktiksel düello oynarsın — arkadaşına veya bota karşı!",
+  description: "Arkadaşınla veya bota karşı sıra tabanlı düello oynarsın.",
   type: 1,
   options: [
     {
