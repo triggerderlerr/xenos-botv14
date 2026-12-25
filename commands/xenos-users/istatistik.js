@@ -18,9 +18,13 @@ module.exports = {
       (cmd) => cmd.category !== "xenos-developer" && String(cmd.default_member_permissions) !== "0"
     ).length;
 
+    const owner = interaction.guild
+      ? await interaction.guild.fetchOwner().catch(() => null)
+      : null;
+
     const embed = new EmbedBuilder()
       .setColor("#2B2D31")
-      .setTitle(`${client.user.username} — İstatistikler`)
+      .setTitle(`${client.user.username} - İstatistikler`)
       .addFields(
         { name: "Bellek", value: `${(process.memoryUsage().heapUsed / 1024 / 1024).toFixed(2)} MB`, inline: true },
         { name: "Çalışma Süresi", value: uptime, inline: true },
@@ -33,6 +37,14 @@ module.exports = {
         { name: "Sistem", value: `${os.type()} (${os.arch()})`, inline: true }
       )
       .setTimestamp();
+
+    if (owner) {
+      embed.addFields({
+        name: "Sunucu Sahibi",
+        value: `<@${owner.id}> (${owner.user.tag})`,
+        inline: false,
+      });
+    }
 
     return interaction.reply({ embeds: [embed], ephemeral: true });
   },
