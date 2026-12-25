@@ -13,10 +13,9 @@ module.exports = async (client, interaction) => {
     if (interaction.isAutocomplete()) return interaction.respond([]).catch(() => {});
     const embed = new EmbedBuilder()
       .setColor("#FF0000")
-      .setTitle("Bot Henüz Hazır Değil")
-      .setDescription("🚫 | Bot şu anda tam olarak yüklenmedi. Lütfen biraz bekleyip tekrar deneyin.")
-      .setTimestamp()
-      .setFooter({ text: "Bu mesaj otomatik olarak oluşturulmuştur.", iconURL: client.user.displayAvatarURL() });
+      .setTitle("Bot henüz hazır değil")
+      .setDescription("Bot şu anda yükleniyor, birkaç saniye sonra tekrar dene.")
+      .setTimestamp();
 
     return interaction.reply({ embeds: [embed], ephemeral: true }).catch(() => {});
   }
@@ -24,7 +23,7 @@ module.exports = async (client, interaction) => {
   if (!client.guilds.cache.has(interaction.guildId)) {
     if (interaction.isAutocomplete()) return interaction.respond([]).catch(() => {});
     return interaction.reply({
-      content: "🚫 | Bu bot yalnızca bulunduğu sunucularda kullanılabilir.",
+      content: "Bu bot sadece bulunduğu sunucularda kullanılabilir.",
       ephemeral: true,
     }).catch(() => {});
   }
@@ -52,7 +51,7 @@ module.exports = async (client, interaction) => {
     const remaining = cdUntil - now;
     if (remaining > 0) {
       return interaction.reply({
-        content: `🔒 | Çok hızlı bir şekilde komut gönderiyorsunuz! Lütfen ${Math.ceil(remaining / 1000)} saniye bekleyin.`,
+        content: `Çok hızlı komut gönderiyorsun, ${Math.ceil(remaining / 1000)} saniye bekle.`,
         ephemeral: true,
       }).catch(() => {});
     }
@@ -66,7 +65,7 @@ module.exports = async (client, interaction) => {
     cooldowns.set(userId, now + COOLDOWN_MS);
     commandCounts.delete(userId);
     return interaction.reply({
-      content: "🔒 | Çok hızlı bir şekilde komut gönderiyorsunuz! Lütfen 10 saniye bekleyin.",
+      content: "Çok hızlı komut gönderiyorsun, 10 saniye bekle.",
       ephemeral: true,
     }).catch(() => {});
   } else {

@@ -96,8 +96,8 @@ async function finishGiveaway(client, guildId, messageId, { isReroll = false } =
     }
     const prefix = isReroll ? "Yeniden çekildi" : "Çekiliş sona erdi";
     const announce = gw.winners.length
-      ? `${prefix} — **${gw.prize}**\nKazanan: ${gw.winners.map((id) => `<@${id}>`).join(", ")}`
-      : `${prefix} — **${gw.prize}**\nYeterli katılım olmadığı için kazanan belirlenemedi.`;
+      ? `${prefix}: **${gw.prize}**\nKazanan: ${gw.winners.map((id) => `<@${id}>`).join(", ")}`
+      : `${prefix}: **${gw.prize}**\nYeterli katılım olmadığı için kazanan belirlenemedi.`;
     await channel
       .send({
         content: announce,

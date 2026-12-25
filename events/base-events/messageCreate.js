@@ -2,6 +2,8 @@ const { PermissionsBitField, EmbedBuilder } = require("discord.js");
 const db = require("../../utils/database/kv");
 const links = require("../../utils/constants/adlinks.json");
 const badwords = require("../../utils/constants/badwords.json");
+const levelSystem = require("../../utils/helpers/levelSystem");
+const wordGame = require("../../utils/helpers/wordGame");
 
 // Bir kez derle (her mesajda yeniden toLowerCase / new RegExp oluşturulmasın)
 const AD_LINKS = Array.isArray(links.linkler) ? links.linkler.map((l) => String(l).toLowerCase()) : [];
@@ -65,59 +67,69 @@ module.exports = async (client, message) => {
       if (!mAfk) continue;
       const reason = typeof mAfk === "object" ? (mAfk.reason || "Belirtilmedi") : String(mAfk);
       const sinceText = mAfk?.since ? ` (<t:${Math.floor(mAfk.since / 1000)}:R>)` : "";
-      warnAndAutoDelete(message, `**${u.username}** şu an AFK${sinceText} — Sebep: ${reason}`);
+      warnAndAutoDelete(message, `**${u.username}** şu an AFK${sinceText} - Sebep: ${reason}`);
     }
   }
+
+  // Kelime türetmece kanalındaysa önce oyunu işle
+  const handledByWordGame = await wordGame.handleWordGameMessage(message).catch(() => false);
+  if (handledByWordGame) return;
 
   const reklamlar = db.get(`reklamengel_${guildId}`);
   const kufur = db.get(`kufurengel_${guildId}`);
   const antispam = db.get(`antispam_${guildId}`);
 
-  if (reklamlar !== "açık" && kufur !== "açık" && antispam !== "açık") return;
-
   const isAdmin = message.member?.permissions?.has(PermissionsBitField.Flags.Administrator);
   const isOwner = message.guild.ownerId === message.author.id;
-  if (isAdmin || isOwner) return;
-
-  const guildIconURL =
-    message.guild.iconURL({ dynamic: true, size: 512 }) ||
-    message.guild.bannerURL({ dynamic: true, size: 512 });
-
-  const contentLower = String(message.content || "").toLowerCase();
   let deleted = false;
 
-  if (reklamlar === "açık" && AD_LINKS.some((link) => contentLower.includes(link))) {
-    deleted = true;
-    await message.delete().catch(() => {});
-    warnAndAutoDelete(message, `<@${message.author.id}>, Bu sunucuda reklam yapmak yasak!`);
-    sendGuardLog(message, db.get(`logchannelantireklam_${guildId}`), "Reklam Engellendi", guildIconURL);
-  }
+  if (!isAdmin && !isOwner && (reklamlar === "açık" || kufur === "açık" || antispam === "açık")) {
+    const guildIconURL =
+      message.guild.iconURL({ dynamic: true, size: 512 }) ||
+      message.guild.bannerURL({ dynamic: true, size: 512 });
 
-  if (kufur === "açık" && BADWORD_REGEXES.some((rx) => rx.test(message.content || ""))) {
-    if (!deleted) {
+    const contentLower = String(message.content || "").toLowerCase();
+
+    if (reklamlar === "açık" && AD_LINKS.some((link) => contentLower.includes(link))) {
       deleted = true;
       await message.delete().catch(() => {});
+      warnAndAutoDelete(message, `<@${message.author.id}>, bu sunucuda reklam yapmak yasak.`);
+      sendGuardLog(message, db.get(`logchannelantireklam_${guildId}`), "Reklam Engellendi", guildIconURL);
     }
-    warnAndAutoDelete(message, `<@${message.author.id}>, Bu sunucuda küfür etmek yasak!`);
-    sendGuardLog(message, db.get(`logchannelantibadword_${guildId}`), "Küfür Engellendi", guildIconURL);
-  }
 
-  if (antispam === "açık") {
-    const now = Date.now();
-    const key = `${guildId}_${message.author.id}`;
-    const recent = (spamTracker.get(key) || []).filter((ts) => now - ts < SPAM_WINDOW_MS);
+    if (kufur === "açık" && BADWORD_REGEXES.some((rx) => rx.test(message.content || ""))) {
+      if (!deleted) {
+        deleted = true;
+        await message.delete().catch(() => {});
+      }
+      warnAndAutoDelete(message, `<@${message.author.id}>, bu sunucuda küfür etmek yasak.`);
+      sendGuardLog(message, db.get(`logchannelantibadword_${guildId}`), "Küfür Engellendi", guildIconURL);
+    }
 
-    if (recent.length >= SPAM_LIMIT) {
-      if (!deleted) await message.delete().catch(() => {});
-      warnAndAutoDelete(message, `<@${message.author.id}>, Bu sunucuda spam yapmak yasak!`);
-    } else {
-      recent.push(now);
-      spamTracker.set(key, recent);
-      if (spamTracker.size > 5000) {
-        for (const [k, list] of spamTracker) {
-          if (!list.length || now - list[list.length - 1] >= SPAM_WINDOW_MS) spamTracker.delete(k);
+    if (antispam === "açık") {
+      const now = Date.now();
+      const key = `${guildId}_${message.author.id}`;
+      const recent = (spamTracker.get(key) || []).filter((ts) => now - ts < SPAM_WINDOW_MS);
+
+      if (recent.length >= SPAM_LIMIT) {
+        if (!deleted) {
+          deleted = true;
+          await message.delete().catch(() => {});
+        }
+        warnAndAutoDelete(message, `<@${message.author.id}>, bu sunucuda spam yapmak yasak.`);
+      } else {
+        recent.push(now);
+        spamTracker.set(key, recent);
+        if (spamTracker.size > 5000) {
+          for (const [k, list] of spamTracker) {
+            if (!list.length || now - list[list.length - 1] >= SPAM_WINDOW_MS) spamTracker.delete(k);
+          }
         }
       }
     }
+  }
+
+  if (!deleted) {
+    await levelSystem.handleMessageXp(message).catch(() => {});
   }
 };

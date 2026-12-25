@@ -134,7 +134,7 @@ module.exports = {
       const activeVisual = db.get(visualKey) !== false;
       const bgText = bgOpt !== null ? "Özel görsel ayarlandı" : db.get(bgKey) ? "Mevcut özel görsel korunuyor" : "Varsayılan Koyu Tema";
       return interaction.reply({
-        content: `Gelen-giden bildirim kanalı <#${kanal.id}> olarak ayarlandı.\n• **Görsel Kart:** ${activeVisual ? "Açık ✅" : "Kapalı ❌"}\n• **Arka Plan:** ${bgText}`,
+        content: `Gelen-giden bildirim kanalı <#${kanal.id}> olarak ayarlandı.\nGörsel kart: ${activeVisual ? "Açık" : "Kapalı"}\nArka plan: ${bgText}`,
         ephemeral: true,
       });
     }
@@ -144,7 +144,7 @@ module.exports = {
       const enabled = durum === "aç";
       db.set(visualKey, enabled);
       return interaction.reply({
-        content: `Canvas hoş geldin / güle güle görsel kartı **${enabled ? "açıldı ✅" : "kapatıldı ❌"}**.`,
+        content: `Hoş geldin ve güle güle görsel kartı ${enabled ? "açıldı" : "kapatıldı"}.`,
         ephemeral: true,
       });
     }
@@ -195,7 +195,7 @@ module.exports = {
       : currentChannel
         ? `<#${currentChannel.id}>`
         : "Silinmiş kanal (yeniden ayarla veya kapat)";
-    const visualStatus = db.get(visualKey) !== false ? "Açık ✅" : "Kapalı ❌";
+    const visualStatus = db.get(visualKey) !== false ? "Açık" : "Kapalı";
     const bgUrl = db.get(bgKey);
     const bgStatus = bgUrl ? `[Özel Görsel](${bgUrl})` : "Varsayılan Koyu Tema";
 
@@ -203,7 +203,7 @@ module.exports = {
       .setColor("#2B2D31")
       .setTitle("Gelen-Giden Kanalı Durumu")
       .setDescription(
-        `**Kanal:** ${status}\n**Görsel Kart:** ${visualStatus}\n**Arka Plan:** ${bgStatus}`
+        `Kanal: ${status}\nGörsel kart: ${visualStatus}\nArka plan: ${bgStatus}`
       )
       .setTimestamp();
 

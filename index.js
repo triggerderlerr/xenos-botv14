@@ -118,7 +118,23 @@ const loadEvents = () => {
   // Mini oyun (XOX & Düello) buton sistemi
   require('./utils/helpers/games').registerGameHandler(client);
 
-  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik/çekiliş/ticket/özel-oda/oyun yüklendi (${Date.now() - startedAt}ms)`);
+  // Seviye / ses takip sistemi
+  require('./utils/helpers/levelSystem').registerVoiceTracker(client);
+
+  // Coin market seçici sistemi
+  require('./utils/helpers/economy').registerCoinMarketHandler(client);
+
+  // Rol alma paneli etkileşimleri
+  require('./utils/helpers/rolePanel').registerRolePanelHandler(client);
+
+  // Davet takip sistemi
+  require('./utils/helpers/inviteTracker').registerInviteTracker(client);
+
+  // Süreli karantina (jail) zamanlayıcısı
+  const punishSystem = require('./utils/helpers/punishSystem');
+  client.once('ready', () => punishSystem.startJailScheduler(client));
+
+  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi ve alt sistemler yüklendi (${Date.now() - startedAt}ms)`);
 };
 
 loadEvents();

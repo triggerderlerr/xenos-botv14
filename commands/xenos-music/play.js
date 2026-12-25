@@ -23,14 +23,14 @@ module.exports = {
 
     if (!voiceChannel) {
       return interaction.editReply({
-        content: '🚫 | Müzik çalabilmek için bir ses kanalında bulunmalısınız!',
+        content: 'Müzik çalmak için ses kanalında olman lazım.',
       });
     }
 
     const permissions = voiceChannel.permissionsFor(guild.members.me);
     if (!permissions.has(PermissionsBitField.Flags.Connect) || !permissions.has(PermissionsBitField.Flags.Speak)) {
       return interaction.editReply({
-        content: '🚫 | Ses kanalına katılmak ve konuşmak için yetkim bulunmuyor!',
+        content: 'Ses kanalına katılmak ve konuşmak için yetkim yok.',
       });
     }
 
@@ -52,15 +52,15 @@ module.exports = {
 
         const playlistEmbed = new EmbedBuilder()
           .setColor('#00FF99')
-          .setTitle('📑 Oynatma Listesi Sıraya Eklendi')
+          .setTitle('Oynatma Listesi Sıraya Eklendi')
           .setDescription(`[**${songInfo.title}**](${query})`)
           .addFields(
-            { name: '🎶 Toplam Şarkı', value: `\`${songInfo.count} Parça\``, inline: true },
-            { name: '▶️ İlk Şarkı', value: `\`${result.firstSong?.title || 'Bilinmiyor'}\``, inline: true },
-            { name: '👤 Ekleyen', value: `<@${interaction.user.id}>`, inline: true }
+            { name: 'Toplam Şarkı', value: `\`${songInfo.count} parça\``, inline: true },
+            { name: 'İlk Şarkı', value: `\`${result.firstSong?.title || 'Bilinmiyor'}\``, inline: true },
+            { name: 'Ekleyen', value: `<@${interaction.user.id}>`, inline: true }
           )
           .setThumbnail(result.firstSong?.thumbnail || null)
-          .setFooter({ text: 'Xenos Müzik • Sıra butonundan tüm listeyi görebilirsiniz' });
+          .setFooter({ text: 'Sıra butonundan veya /kuyruk liste ile listeyi görebilirsin.' });
 
         await interaction.editReply({ embeds: [playlistEmbed] });
 
@@ -80,18 +80,18 @@ module.exports = {
       if (result.status === 'playing') {
         // Zaten ana panel (nowPlayingMsg) gönderildi, bu onay mesajını 4 saniye sonra temizle
         await interaction.editReply({
-          content: `🎶 | **${song.title}** başlatılıyor...`,
+          content: `**${song.title}** başlatılıyor...`,
         });
         setTimeout(() => interaction.deleteReply().catch(() => {}), 4000);
       } else {
         const queueEmbed = new EmbedBuilder()
           .setColor('#00FF99')
-          .setTitle('📝 Sıraya Eklendi')
+          .setTitle('Sıraya Eklendi')
           .setDescription(`[**${song.title}**](${song.url})`)
           .addFields(
-            { name: '⏱️ Süre', value: `\`${song.duration}\``, inline: true },
-            { name: '📊 Sıra', value: `#${result.position}`, inline: true },
-            { name: '👤 İsteyen', value: `<@${interaction.user.id}>`, inline: true }
+            { name: 'Süre', value: `\`${song.duration}\``, inline: true },
+            { name: 'Sıra', value: `#${result.position}`, inline: true },
+            { name: 'Ekleyen', value: `<@${interaction.user.id}>`, inline: true }
           )
           .setThumbnail(song.thumbnail)
           .setFooter({ text: 'Xenos Müzik' });
@@ -102,7 +102,7 @@ module.exports = {
     } catch (error) {
       console.error('[Play Command Error]', error);
       return interaction.editReply({
-        content: `❌ | Şarkı bulunamadı veya oynatılamadı: \`${error.message}\``,
+        content: `Şarkı bulunamadı veya çalınamadı: \`${error.message}\``,
       });
     }
   },

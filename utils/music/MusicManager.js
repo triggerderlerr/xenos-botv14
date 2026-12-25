@@ -15,9 +15,31 @@ const axios = require('axios');
 const ffmpegStatic = require('ffmpeg-static');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
+const AUDIO_FILTERS = {
+  kapali: null,
+  bassboost: 'bass=g=10:f=110:w=0.6',
+  nightcore: 'asetrate=48000*1.22,aresample=48000,atempo=1.05',
+  vaporwave: 'asetrate=48000*0.82,aresample=48000,atempo=0.95',
+  '8d': 'apulsator=hz=0.125',
+  tiz: 'treble=g=8',
+  dengeleyici: 'dynaudnorm=f=200',
+};
+
+const FILTER_LABELS = {
+  kapali: 'Kapalı',
+  bassboost: 'Bassboost',
+  nightcore: 'Nightcore',
+  vaporwave: 'Vaporwave',
+  '8d': '8D',
+  tiz: 'Tiz',
+  dengeleyici: 'Ses Dengeleyici',
+};
+
 class MusicManager {
   constructor() {
     this.queues = new Map();
+    this.AUDIO_FILTERS = AUDIO_FILTERS;
+    this.FILTER_LABELS = FILTER_LABELS;
     this.binaryPath = this.resolveYtDlpBinary();
     this.initPromise = this.ensureYtDlpBinary();
     console.log('[MUSIC DEPS]\n' + generateDependencyReport());
@@ -296,9 +318,19 @@ class MusicManager {
     }
   }
 
+  buildFfmpegArgs(filterKey = null) {
+    const filterExpr = filterKey ? AUDIO_FILTERS[filterKey] : null;
+    const args = ['-loglevel', 'error', '-i', 'pipe:0', '-vn'];
+    if (filterExpr) {
+      args.push('-af', filterExpr);
+    }
+    args.push('-c:a', 'libopus', '-b:a', '128k', '-ar', '48000', '-ac', '2', '-f', 'ogg', 'pipe:1');
+    return args;
+  }
+
   // yt-dlp -o - | ffmpeg -i pipe:0 -> OggOpus
   // (yt-dlp handles cookies, User-Agent, HLS .m3u8, signatures & retries natively)
-  createPipedStream(targetUrl) {
+  createPipedStream(targetUrl, filterKey = null) {
     const ffmpegPath = this.getFfmpegPath();
     const ytdlpArgs = [
       targetUrl,
@@ -318,17 +350,7 @@ class MusicManager {
       stdio: ['ignore', 'pipe', 'pipe']
     });
 
-    const ffArgs = [
-      '-loglevel', 'error',
-      '-i', 'pipe:0',
-      '-vn',
-      '-c:a', 'libopus',
-      '-b:a', '128k',
-      '-ar', '48000',
-      '-ac', '2',
-      '-f', 'ogg',
-      'pipe:1'
-    ];
+    const ffArgs = this.buildFfmpegArgs(filterKey);
 
     const ffmpegProc = spawn(ffmpegPath, ffArgs, {
       stdio: ['pipe', 'pipe', 'pipe']
@@ -369,46 +391,59 @@ class MusicManager {
     const song = queue.songs[0];
     const isPaused = queue.paused;
     const isLoop = queue.loop;
+    const filterText = queue.filter && AUDIO_FILTERS[queue.filter]
+      ? `, filtre: ${FILTER_LABELS[queue.filter]}`
+      : '';
 
     return new EmbedBuilder()
       .setColor(isPaused ? '#FFAA00' : '#5865F2')
-      .setTitle(song.isLive ? '🔴 Şimdi Yayında (Canlı Radyo)' : (isPaused ? '⏸️ Müzik Duraklatıldı' : '🎶 Şimdi Çalıyor'))
+      .setTitle(song.isLive ? 'Canlı Yayın' : (isPaused ? 'Duraklatıldı' : 'Şimdi Çalıyor'))
       .setDescription(`[**${song.title}**](${song.url})`)
       .addFields(
-        { name: '⏱️ Süre / Durum', value: `\`${song.duration}\``, inline: true },
-        { name: '👤 Ekleyen', value: `<@${song.requesterId}>`, inline: true },
-        { name: '📺 Sanatçı / Kanal', value: `\`${song.uploader}\``, inline: true }
+        { name: 'Süre', value: `\`${song.duration}\``, inline: true },
+        { name: 'Ekleyen', value: `<@${song.requesterId}>`, inline: true },
+        { name: 'Kanal', value: `\`${song.uploader}\``, inline: true }
       )
       .setThumbnail(song.thumbnail)
-      .setFooter({ text: `Xenos Müzik • Döngü: ${isLoop ? 'Açık' : 'Kapalı'} • Sırada: ${queue.songs.length - 1} Parça` });
+      .setFooter({ text: `Döngü: ${isLoop ? 'Açık' : 'Kapalı'}, sırada: ${queue.songs.length - 1} parça${filterText}` });
   }
 
   // Şarkı Sırası Embed'ini Üretir
   getQueueEmbed(guildId) {
+    return this.getQueuePageEmbed(guildId, 1);
+  }
+
+  getQueuePageEmbed(guildId, page = 1) {
     const queue = this.queues.get(guildId);
     if (!queue || !queue.songs || queue.songs.length === 0) return null;
 
     const currentSong = queue.songs[0];
-    const upcoming = queue.songs.slice(1, 11);
+    const upcomingAll = queue.songs.slice(1);
+    const perPage = 10;
+    const totalPages = Math.max(1, Math.ceil(upcomingAll.length / perPage));
+    const safePage = Math.max(1, Math.min(totalPages, Math.floor(page || 1)));
+    const startIdx = (safePage - 1) * perPage;
+    const slice = upcomingAll.slice(startIdx, startIdx + perPage);
 
-    let description = `**▶️ Şu An Çalan:**\n[${currentSong.title}](${currentSong.url}) | \`${currentSong.duration}\`\n\n**📑 Sıradaki Şarkılar:**\n`;
+    let description = `**Şu an çalan:**\n[${currentSong.title}](${currentSong.url}) | \`${currentSong.duration}\`\n\n**Sıradaki şarkılar:**\n`;
 
-    if (upcoming.length > 0) {
-      upcoming.forEach((s, idx) => {
-        description += `**${idx + 1}.** [${s.title}](${s.url}) | \`${s.duration}\`\n`;
+    if (slice.length > 0) {
+      slice.forEach((s, idx) => {
+        description += `${startIdx + idx + 1}. [${s.title}](${s.url}) | \`${s.duration}\`\n`;
       });
-      if (queue.songs.length > 11) {
-        description += `\n*...ve ${queue.songs.length - 11} şarkı daha.*`;
-      }
     } else {
-      description += '*Sırada başka şarkı bulunmuyor.*';
+      description += 'Sırada başka şarkı yok.';
     }
+
+    const filterText = queue.filter && AUDIO_FILTERS[queue.filter]
+      ? `, filtre: ${FILTER_LABELS[queue.filter]}`
+      : '';
 
     return new EmbedBuilder()
       .setColor('#5865F2')
-      .setTitle(`🎶 Şarkı Kuyruğu (Toplam ${queue.songs.length} Parça)`)
-      .setDescription(description)
-      .setFooter({ text: `Döngü: ${queue.loop ? 'Açık' : 'Kapalı'} • Sıra ekranındasınız` });
+      .setTitle(`Şarkı Kuyruğu (${queue.songs.length} parça)`)
+      .setDescription(description.slice(0, 4000))
+      .setFooter({ text: `Sayfa ${safePage}/${totalPages}, döngü: ${queue.loop ? 'Açık' : 'Kapalı'}${filterText}` });
   }
 
   // Buton Satırını Üretir
@@ -420,22 +455,18 @@ class MusicManager {
       return new ActionRowBuilder().addComponents(
         new ButtonBuilder()
           .setCustomId('music_back_nowplaying')
-          .setEmoji('🔙')
           .setLabel('Şimdi Çalıyor')
           .setStyle(ButtonStyle.Success),
         new ButtonBuilder()
           .setCustomId('music_skip')
-          .setEmoji('⏭️')
           .setLabel('Geç')
           .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
           .setCustomId('music_stop')
-          .setEmoji('⏹️')
           .setLabel('Durdur')
           .setStyle(ButtonStyle.Danger),
         new ButtonBuilder()
           .setCustomId('music_loop')
-          .setEmoji('🔁')
           .setLabel(isLoop ? 'Döngü Açık' : 'Döngü Kapalı')
           .setStyle(isLoop ? ButtonStyle.Success : ButtonStyle.Secondary)
       );
@@ -444,27 +475,22 @@ class MusicManager {
     return new ActionRowBuilder().addComponents(
       new ButtonBuilder()
         .setCustomId('music_toggle_pause')
-        .setEmoji(isPaused ? '▶️' : '⏸️')
         .setLabel(isPaused ? 'Devam Et' : 'Duraklat')
         .setStyle(isPaused ? ButtonStyle.Success : ButtonStyle.Primary),
       new ButtonBuilder()
         .setCustomId('music_skip')
-        .setEmoji('⏭️')
         .setLabel('Geç')
         .setStyle(ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId('music_stop')
-        .setEmoji('⏹️')
         .setLabel('Durdur')
         .setStyle(ButtonStyle.Danger),
       new ButtonBuilder()
         .setCustomId('music_loop')
-        .setEmoji('🔁')
         .setLabel(isLoop ? 'Döngü Açık' : 'Döngü Kapalı')
         .setStyle(isLoop ? ButtonStyle.Success : ButtonStyle.Secondary),
       new ButtonBuilder()
         .setCustomId('music_queue')
-        .setEmoji('📜')
         .setLabel('Sıra')
         .setStyle(ButtonStyle.Secondary)
     );
@@ -494,6 +520,7 @@ class MusicManager {
         songs: [],
         paused: false,
         loop: false,
+        filter: null,
         nowPlayingMsg: null,
         isShowingQueue: false,
         ytdlpProc: null,
@@ -533,7 +560,7 @@ class MusicManager {
                     embeds: [
                       new EmbedBuilder()
                         .setColor('#FF9900')
-                        .setDescription('🎵 | Şarkı listesi bittiği için ses kanalından ayrıldım.')
+                        .setDescription('Şarkı listesi bittiği için ses kanalından çıkıldı.')
                     ],
                     components: []
                   }).catch(() => {});
@@ -631,10 +658,10 @@ class MusicManager {
 
       // 2. ADIM: yt-dlp -o - | ffmpeg -i pipe:0 ile doğrudan OggOpus akışı başlat
       await this.initPromise;
-      console.log(`[MUSIC] Akış başlatılıyor [${guildId}]: ${song.url}`);
+      console.log(`[MUSIC] Akış başlatılıyor [${guildId}]: ${song.url} (filtre: ${queue.filter || 'kapali'})`);
 
       this.killFfmpeg(queue);
-      const { stream, ytdlpProc, ffmpegProc } = this.createPipedStream(song.url);
+      const { stream, ytdlpProc, ffmpegProc } = this.createPipedStream(song.url, queue.filter);
       queue.ytdlpProc = ytdlpProc;
       queue.ffmpegProc = ffmpegProc;
 
@@ -667,8 +694,8 @@ class MusicManager {
       console.error('[ExecutePlay Error]', error);
       const isBotBlock = /sign in|not a bot|cookies/i.test(error.message || '');
       const friendly = isBotBlock
-        ? '❌ Bu parça YouTube tarafından sunucuya kapatıldı ve alternatif bir kaynak bulunamadı. Şarkıyı **ismiyle** yazarak aramayı dene.'
-        : `❌ Şarkı çalınırken hata oluştu: ${String(error.message).slice(0, 200)}`;
+        ? 'Bu parça YouTube tarafından sunucuya kapatıldı ve alternatif kaynak bulunamadı. Şarkıyı adıyla yazıp aramayı dene.'
+        : `Şarkı çalınırken hata oluştu: ${String(error.message).slice(0, 200)}`;
       queue.textChannel.send(friendly).catch(() => {});
 
       queue.songs.shift();
@@ -687,6 +714,46 @@ class MusicManager {
         }, 15000);
       }
     }
+  }
+
+  async setFilter(guildId, filterKey) {
+    const queue = this.queues.get(guildId);
+    if (!queue || !queue.songs?.length) return false;
+    queue.filter = filterKey && AUDIO_FILTERS[filterKey] ? filterKey : null;
+    await this.executePlay(guildId, queue.songs[0]);
+    return true;
+  }
+
+  shuffleQueue(guildId) {
+    const queue = this.queues.get(guildId);
+    if (!queue || !queue.songs || queue.songs.length <= 2) return 0;
+    const upcoming = queue.songs.slice(1);
+    for (let i = upcoming.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [upcoming[i], upcoming[j]] = [upcoming[j], upcoming[i]];
+    }
+    queue.songs = [queue.songs[0], ...upcoming];
+    this.refreshNowPlayingMessage(guildId);
+    return upcoming.length;
+  }
+
+  removeQueueItem(guildId, position) {
+    const queue = this.queues.get(guildId);
+    if (!queue || !queue.songs) return null;
+    const idx = Math.floor(Number(position));
+    if (!Number.isInteger(idx) || idx < 1 || idx >= queue.songs.length) return null;
+    const [removed] = queue.songs.splice(idx, 1);
+    this.refreshNowPlayingMessage(guildId);
+    return removed || null;
+  }
+
+  clearUpcoming(guildId) {
+    const queue = this.queues.get(guildId);
+    if (!queue || !queue.songs || queue.songs.length <= 1) return 0;
+    const count = queue.songs.length - 1;
+    queue.songs.length = 1;
+    this.refreshNowPlayingMessage(guildId);
+    return count;
   }
 
   skip(guildId) {
@@ -710,7 +777,7 @@ class MusicManager {
         embeds: [
           new EmbedBuilder()
             .setColor('#ED4245')
-            .setDescription('⏹️ | Müzik durduruldu ve ses kanalından ayrılındı.')
+            .setDescription('Müzik durduruldu ve ses kanalından çıkıldı.')
         ],
         components: []
       }).catch(() => {});

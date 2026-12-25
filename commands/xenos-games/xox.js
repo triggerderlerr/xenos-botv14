@@ -2,7 +2,7 @@ const { createXoxGame } = require("../../utils/helpers/games");
 
 module.exports = {
   name: "xox",
-  description: "Butonlu XOX (Tic-Tac-Toe) oynarsın — arkadaşına veya bota karşı!",
+  description: "Arkadaşınla veya bota karşı XOX oynarsın.",
   type: 1,
   options: [
     {
@@ -19,7 +19,7 @@ module.exports = {
       choices: [
         { name: "Kolay", value: "easy" },
         { name: "Orta", value: "medium" },
-        { name: "Zor (Yenilmez)", value: "hard" },
+        { name: "Zor", value: "hard" },
       ],
     },
   ],

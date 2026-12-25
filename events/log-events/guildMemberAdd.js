@@ -4,6 +4,9 @@ const moment = require("moment");
 const embedBuilder = require("../../utils/helpers/embeds");
 const register = require("../../utils/register-system");
 const welcomeCard = require("../../utils/helpers/welcomeCard");
+const security = require("../../utils/helpers/security");
+const punishSystem = require("../../utils/helpers/punishSystem");
+const inviteTracker = require("../../utils/helpers/inviteTracker");
 
 const STATS_COOLDOWN_MS = 15000;
 const statsLastUpdate = new Map();
@@ -12,6 +15,13 @@ const statsLastUpdate = new Map();
 
 module.exports = async (client, member, reason) => {
   const guildId = member.guild.id;
+
+  // Anti-raid: saldırı tespit edilirse otorol verilmeden işlem yapılır
+  const blockedByRaid = await security.handleAntiRaidOnJoin(client, member).catch(() => false);
+  if (blockedByRaid) return;
+
+  await inviteTracker.handleMemberJoinInvite(member).catch(() => {});
+
   const kayıtknl = db.get(`kayitkanal_${guildId}`);
 
   // Stats sistemi açıksa kanal sayılarını rate-limit güvenli şekilde güncelle
@@ -29,9 +39,12 @@ module.exports = async (client, member, reason) => {
     }
   }
 
+  // Aktif karantina varsa otorol verme, karantina rolünü yeniden uygula
+  const isJailed = await punishSystem.reapplyJailIfActive(member).catch(() => false);
+
   // Otorol: kayıt kanalı ayarlı olmasa da yeni gelen tüm üyelere (botlar dahil) verilir
   const otorolId = db.get(`otorol_${guildId}`);
-  if (otorolId && !member.roles.cache.has(otorolId)) {
+  if (!isJailed && otorolId && !member.roles.cache.has(otorolId)) {
     member.roles.add(otorolId)
       .then(() => console.log(`[OTOROL] ${member.guild.name} | ${member.user.tag} -> ${otorolId} verildi`))
       .catch((err) => console.error(`[OTOROL ERROR] ${member.guild.name} | ${member.user.tag} -> ${otorolId}:`, err.message));

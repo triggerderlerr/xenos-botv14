@@ -1,6 +1,7 @@
 const humanize = require("humanize-duration");
 const ms = require("ms");
 const { EmbedBuilder, PermissionsBitField } = require("discord.js");
+const punishSystem = require("../../utils/helpers/punishSystem");
 
 const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000; // Discord sınırı: 28 gün
 
@@ -104,6 +105,12 @@ module.exports = {
 
     try {
       await toTimeoutMember.timeout(durationToMS, reason);
+      punishSystem.addSicilRecord(interaction.guild.id, toTimeoutMember.id, {
+        type: "zamanasimi",
+        reason: reason || "Sebep belirtilmedi",
+        moderatorId: interaction.user.id,
+        durationMs: durationToMS,
+      });
       const embed = new EmbedBuilder()
         .setColor("#2B2D31")
         .setAuthor({

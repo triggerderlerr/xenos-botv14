@@ -88,7 +88,7 @@ function drawCoverImage(ctx, img, targetX, targetY, targetW, targetH) {
 }
 
 function fitText(ctx, text, maxWidth, maxFontSize, minFontSize, weight = "bold") {
-  const raw = String(text ?? "").replace(/[\r\n\t]+/g, " ").trim() || "—";
+  const raw = String(text ?? "").replace(/[\r\n\t]+/g, " ").trim() || "-";
   let size = maxFontSize;
   while (size > minFontSize) {
     ctx.font = `${weight} ${size}px ${FONT_STACK}`;
@@ -453,8 +453,8 @@ async function buildJoinLeavePayload(member, type = "join", opts = {}) {
   const bgUrl = opts.bgUrl !== undefined ? opts.bgUrl : db.get(`gelenGidenBg_${guildId}`);
 
   const description = isLeave
-    ? `📤 **${member.user?.username || member.id}** sunucudan ayrıldı. (**${member.guild.memberCount}** üye)`
-    : `📥 <@${member.id}> sunucuya katıldı. (**${member.guild.memberCount}** üye)`;
+    ? `**${member.user?.username || member.id}** sunucudan ayrıldı. (${member.guild.memberCount} üye)`
+    : `<@${member.id}> sunucuya katıldı. (${member.guild.memberCount} üye)`;
 
   const embed = new EmbedBuilder()
     .setColor(theme.embedColor)

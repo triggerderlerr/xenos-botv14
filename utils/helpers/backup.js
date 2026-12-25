@@ -58,7 +58,7 @@ async function handleBackupAutocomplete(interaction) {
   const entries = listBackups(interaction.user.id).map(({ backupId, data }) => {
     const backupName = data?.name || backupId;
     const serverName = data?.server?.name || "Sunucu";
-    const label = `${backupName} — ${serverName} (${backupId})`.slice(0, 100);
+    const label = `${backupName} - ${serverName} (${backupId})`.slice(0, 100);
     return {
       backupId,
       label,

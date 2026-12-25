@@ -1,4 +1,5 @@
 const { PermissionsBitField } = require("discord.js");
+const punishSystem = require("../../utils/helpers/punishSystem");
 
 module.exports = {
   name: "kick",
@@ -44,6 +45,11 @@ module.exports = {
 
     try {
       await user.kick();
+      punishSystem.addSicilRecord(interaction.guild.id, user.id, {
+        type: "kick",
+        reason: "Sunucudan atıldı",
+        moderatorId: interaction.user.id,
+      });
       return interaction.reply({ content: `<@${user.id}> sunucudan atıldı.` });
     } catch {
       return interaction.reply({ content: "Kullanıcı atılırken bir hata oluştu.", ephemeral: true });
