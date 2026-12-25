@@ -115,7 +115,10 @@ const loadEvents = () => {
   // Özel ses odası (Join-to-Create) sistemi
   require('./utils/tempVoice').registerTempVoice(client);
 
-  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik/çekiliş/ticket/özel-oda yüklendi (${Date.now() - startedAt}ms)`);
+  // Mini oyun (XOX & Düello) buton sistemi
+  require('./utils/helpers/games').registerGameHandler(client);
+
+  console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi + koruma/panel/müzik/çekiliş/ticket/özel-oda/oyun yüklendi (${Date.now() - startedAt}ms)`);
 };
 
 loadEvents();

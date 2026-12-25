@@ -67,11 +67,16 @@ module.exports = {
       .setColor("#2B2D31")
       .setThumbnail(client.user.displayAvatarURL({ dynamic: true }));
     
+    const gelenGidenKanal = db.get(`gelenGidenKanal_${interaction.guild.id}`);
+    const gelenGidenGorsel = db.get(`gelenGidenGorsel_${interaction.guild.id}`) !== false;
+
     const embed4 = new EmbedBuilder()
       .setTitle(`${interaction.guild.name} - Veritabanı`)
       .setDescription(`**・Log Sistemi ↷**\n
         Log Durum = ${logdurum === 'açık' ? "`Açık ✅`" : "`Kapalı ❌`"}
         Log Kanalı = ${logkanal ? `<#${logkanal}>` : "`Ayarlanmamış ❌`"}
+        Gelen-Giden Kanalı = ${gelenGidenKanal ? `<#${gelenGidenKanal}>` : "`Ayarlanmamış ❌`"}
+        Görsel Kart = ${gelenGidenGorsel ? "`Açık ✅`" : "`Kapalı ❌`"}
       `)
       .setFooter({ text: `Komutu kullanan: ${interaction.user.tag}`, iconURL: interaction.user.displayAvatarURL({ dynamic: true }) })
       .setColor("#2B2D31")

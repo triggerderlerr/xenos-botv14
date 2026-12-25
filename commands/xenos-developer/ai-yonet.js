@@ -21,6 +21,7 @@ const BOT_SETTINGS = {
   logDurum: { prefix: "logdurum_", label: "Log Sistemi", kind: "bool", on: "açık", off: "kapalı" },
   statsDurum: { prefix: "statsdurum_", label: "Stats Sistemi", kind: "bool", on: "açık", off: "kapalı" },
   nickAktif: { prefix: "nickAktif_", label: "Otomatik İsim", kind: "bool", on: true, off: false, defaultVal: true },
+  gelenGidenGorsel: { prefix: "gelenGidenGorsel_", label: "Gelen-Giden Görsel Kart", kind: "bool", on: true, off: false, defaultVal: true },
   // Kanal ayarları
   logChannel: { prefix: "logchannels_", label: "Genel Log Kanalı", kind: "channel" },
   logReklam: { prefix: "logchannelantireklam_", label: "Reklam Log Kanalı", kind: "channel" },
@@ -40,6 +41,7 @@ const BOT_SETTINGS = {
   // Metin ayarları
   nickSablon: { prefix: "nickSablon_", label: "İsim Şablonu", kind: "string", defaultVal: "Isim | Yaş", max: 32 },
   kayitGif: { prefix: "kayıtgif_", label: "Kayıt GIF", kind: "url", max: 500 },
+  gelenGidenBg: { prefix: "gelenGidenBg_", label: "Gelen-Giden Arka Plan URL", kind: "url", max: 500 },
 };
 
 function readBotSettings(guild) {

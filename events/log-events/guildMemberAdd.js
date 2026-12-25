@@ -3,6 +3,7 @@ const db = require("../../utils/database/kv");
 const moment = require("moment");
 const embedBuilder = require("../../utils/helpers/embeds");
 const register = require("../../utils/register-system");
+const welcomeCard = require("../../utils/helpers/welcomeCard");
 
 const STATS_COOLDOWN_MS = 15000;
 const statsLastUpdate = new Map();
@@ -75,11 +76,7 @@ module.exports = async (client, member, reason) => {
   if (joinLeaveId) {
     const jlChannel = member.guild.channels.cache.get(joinLeaveId);
     if (jlChannel) {
-      const jlEmbed = new EmbedBuilder()
-        .setColor("#2B2D31")
-        .setDescription(`📥 <@${member.id}> sunucuya katıldı. (**${member.guild.memberCount}** üye)`)
-        .setTimestamp();
-      jlChannel.send({ embeds: [jlEmbed] }).catch(() => {});
+      await welcomeCard.sendJoinLeaveCard(jlChannel, member, "join");
     }
   }
 

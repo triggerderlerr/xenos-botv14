@@ -1,6 +1,7 @@
 const { AuditLogEvent, EmbedBuilder } = require("discord.js");
 const db = require("../../utils/database/kv");
 const embedBuilder = require("../../utils/helpers/embeds");
+const welcomeCard = require("../../utils/helpers/welcomeCard");
 
 const STATS_COOLDOWN_MS = 15000;
 const statsLastUpdate = new Map();
@@ -28,11 +29,7 @@ module.exports = async (client, member) => {
   if (joinLeaveId) {
     const jlChannel = member.guild.channels.cache.get(joinLeaveId);
     if (jlChannel) {
-      const jlEmbed = new EmbedBuilder()
-        .setColor("#2B2D31")
-        .setDescription(`📤 **${member.user?.username || member.id}** sunucudan ayrıldı. (**${member.guild.memberCount}** üye)`)
-        .setTimestamp();
-      jlChannel.send({ embeds: [jlEmbed] }).catch(() => {});
+      await welcomeCard.sendJoinLeaveCard(jlChannel, member, "leave");
     }
   }
 
