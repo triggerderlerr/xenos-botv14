@@ -82,7 +82,7 @@ function registerTicketHandler(client) {
     if (customId === "destekbuton") {
       if (!sistem?.rol || !sistem?.kanal || !sistem?.kategori) {
         return interaction.reply({
-          content: "Destek sistemi ayarlanmamış. Bir yetkili `/destek-ayarla` ile kurmalı.",
+          content: "Destek sistemi ayarlanmamış. Bir yetkili `/destek ayarla` ile kurmalı.",
           ephemeral: true,
         });
       }
