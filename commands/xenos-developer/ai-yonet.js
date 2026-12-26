@@ -189,6 +189,62 @@ function parseNonNegInt(v) {
   return null;
 }
 
+function sanitizeEntityName(raw) {
+  return String(raw || "")
+    .replace(/<a?:[a-zA-Z0-9_]+:\d{15,22}>/g, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^\s*\|\s*/, "")
+    .trim()
+    .slice(0, 100);
+}
+
+function normalizeCommandWord(text) {
+  return String(text || "")
+    .trim()
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[.!?,;]+$/g, "")
+    .replace(/ı/g, "i")
+    .replace(/ç/g, "c")
+    .replace(/ğ/g, "g")
+    .replace(/ö/g, "o")
+    .replace(/ş/g, "s")
+    .replace(/ü/g, "u");
+}
+
+function isExitCommand(text) {
+  return /^(cik|bitir|kapat|sonlandir|exit|quit|stop)$/.test(normalizeCommandWord(text));
+}
+
+function isCancelWord(text) {
+  return /^iptal$/.test(normalizeCommandWord(text));
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error("İşlem zaman aşımına uğradı");
+      err.code = "ACTION_TIMEOUT";
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
+}
+
+function formatActionError(err) {
+  if (!err) return "Bilinmeyen hata";
+  if (err.name?.startsWith("RateLimitError") || typeof err.timeToReset === "number") {
+    const sec = err.timeToReset > 1000 ? Math.ceil(err.timeToReset / 1000) : null;
+    return sec && sec > 10
+      ? `Discord hız sınırı (aynı kanal/kategori adı 10 dakikada en fazla 2 kez değişebilir, ~${sec} sn sonra tekrar dene)`
+      : "Discord hız sınırı (aynı kanal/kategori adı 10 dakikada en fazla 2 kez değişebilir, birkaç dakika sonra tekrar dene)";
+  }
+  if (err.code === "ACTION_TIMEOUT") {
+    return "Discord yanıt süresi aşıldı (kanal/kategori adı 10 dk hız sınırına takılmış olabilir, birkaç dakika sonra tekrar dene)";
+  }
+  return err.message || String(err);
+}
+
 function safeJsonParse(text) {
   const cleaned = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   return JSON.parse(cleaned);
@@ -454,7 +510,7 @@ function buildChannelTree(guild) {
   return { categories, uncategorized };
 }
 
-async function askGemini(guild, userPrompt, history = [], currentChannel = null) {
+async function askGemini(guild, userPrompt, history = [], currentChannel = null, signal = undefined) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY ortam değişkeni tanımlı değil.");
 
@@ -536,6 +592,7 @@ Okuma ve planlama ("actions": []): Listeleme, inceleme, durum sorma ve öneri pl
 Değişiklik ve uygulama ("actions": [...]): Kullanıcı açıkça işlem istediğinde veya önceki turda konuşulan plan için "uygula", "yap", "onaylıyorum" dediğinde "actions" dizisini doldur. "actions" doluysa işlemler henüz onay bekliyordur; "summary" içinde asla geçmiş zaman ("yaptım", "oluşturdum", "gönderdim") kullanma, gelecek veya plan zamanı ("oluşturacağım", "ayarlayacağım", "göndereceğim") kullan.
 Referans zinciri ve araç seçimi: Aynı planda yeni oluşturulan kategori veya rolü bağlarken "key" tanımlayıp "parentRef", "channelId", "roleId" veya "targetId" ile referans ver. Emojiye tıklayınca rol vermek için "create_reaction_role", butonlu veya menülü rol seçimi için "create_role_panel" kullan ("send_message" + "reactions" rol vermez). Kullanıcı açıkça istemedikçe hiçbir kanal veya rol silme.
 Sıralama ve konumlandırma: KanalAgaci içindeki kategoriler ve her kategorinin altındaki kanallar yukarıdan aşağıya gerçek sırasıyla (0 = en üst) verilir. Bir kanalı bulunduğu kategorinin en üstüne taşımak veya belirli bir sıraya koymak için "edit_channel" (veya yeni açarken "create_channel") içinde "position": 0 (0 = en üst, 1 = ikinci sıra...) kullan; sadece sıra değiştirmek için yalnızca "channelId" ve "position" vermen yeterlidir. Aynı şekilde kategori sırasını da "edit_channel" + "position" ile, rol hiyerarşi sırasını da "edit_role" + "position" ile değiştirebilirsin.
+Emoji kısıtı: Discord kanal, kategori ve rol İSİMLERİNDE (name alanında) sunucu özel emoji kodlarını (<:ad:id> veya <a:ad:id>) desteklemez ve ham metin olarak bozuk gösterir. Kanal, kategori ve rol adlarında yalnızca standart Unicode emojiler (▪️, 📌, 💬, 🛡️ vb.) kullan; özel Emojiler listesini yalnızca mesaj metinlerinde, embedlerde, butonlarda ve tepki rollerinde kullan.
 </execution_principles>
 
 <writing_style>
@@ -620,10 +677,13 @@ Durum: Info kategorisinde "⭐ | vouches" ve "❓ | faq", Shop kategorisinde "�
   const reqStart = Date.now();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      ({ data } = await axios.post(url, payload, { timeout: 20000 }));
+      ({ data } = await axios.post(url, payload, { timeout: 20000, signal }));
       console.log(`[ai-yonet] model=${model} ms=${Date.now() - reqStart} status=ok`);
       break;
     } catch (err) {
+      if (signal?.aborted || err.code === "ERR_CANCELED") {
+        throw err;
+      }
       const status = err?.response?.status;
       if (attempt === 0 && (status === 429 || status === 503)) {
         await new Promise((r) => setTimeout(r, 1200));
@@ -648,7 +708,7 @@ Durum: Info kategorisinde "⭐ | vouches" ve "❓ | faq", Shop kategorisinde "�
   return parsed;
 }
 
-async function executeActions(guild, botRole, actions, currentChannel = null) {
+async function executeActions(guild, botRole, actions, currentChannel = null, session = null) {
   const refs = new Map();
   const resolveChannel = (idOrRef) => {
     if (!idOrRef || /^(here|current|burada)$/i.test(String(idOrRef).trim())) {
@@ -670,13 +730,17 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
   let fail = 0;
 
   for (const a of actions) {
+    if (session?.cancelled) break;
     try {
+      await withTimeout((async () => {
       if (a.type === "set_server_name" && a.name) {
         await guild.setName(String(a.name).slice(0, 100));
         results.push(`[OK] Sunucu adı: \`${a.name}\``);
       } else if (a.type === "create_category" && a.name) {
+        const cleanName = sanitizeEntityName(a.name);
+        if (!cleanName) throw new Error("Geçerli bir ad belirtilmedi (kanal/kategori/rol adlarında özel sunucu emojisi kullanılamaz)");
         const cat = await guild.channels.create({
-          name: String(a.name).slice(0, 100),
+          name: cleanName,
           type: ChannelType.GuildCategory,
         });
         const pos = parseNonNegInt(a.position);
@@ -686,11 +750,13 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         if (a.key) refs.set(a.key, cat.id);
         results.push(`[OK] Kategori: **${cat.name}**` + (pos !== null ? ` (sıra: ${pos})` : ""));
       } else if (a.type === "create_channel" && a.name) {
+        const cleanName = sanitizeEntityName(a.name);
+        if (!cleanName) throw new Error("Geçerli bir ad belirtilmedi (kanal/kategori/rol adlarında özel sunucu emojisi kullanılamaz)");
         const cType = CHANNEL_TYPE_MAP[a.channelType] ?? ChannelType.GuildText;
         const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId ? stripSnowflake(String(a.parentId)) : undefined;
         const parentCh = rawParent ? guild.channels.cache.get(rawParent) : null;
         const parent = parentCh?.type === ChannelType.GuildCategory ? parentCh.id : undefined;
-        const opts = { name: String(a.name).slice(0, 100), type: cType, parent };
+        const opts = { name: cleanName, type: cType, parent };
         if (cType === ChannelType.GuildText || cType === ChannelType.GuildAnnouncement) {
           if (a.topic) opts.topic = String(a.topic).slice(0, 1024);
           if (typeof a.nsfw === "boolean") opts.nsfw = a.nsfw;
@@ -711,25 +777,45 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         if (!ch) throw new Error("Kanal bulunamadı");
         const isCat = ch.type === ChannelType.GuildCategory;
         const patch = {};
-        if (a.name) patch.name = String(a.name).slice(0, 100);
+        if (a.name !== undefined) {
+          const cleanName = sanitizeEntityName(a.name);
+          if (!cleanName) throw new Error("Geçerli bir ad belirtilmedi (kanal/kategori adlarında özel sunucu emojisi kullanılamaz)");
+          if (cleanName !== ch.name) patch.name = cleanName;
+        }
         if (!isCat) {
-          if (typeof a.topic === "string") patch.topic = a.topic.slice(0, 1024);
-          if (typeof a.nsfw === "boolean") patch.nsfw = a.nsfw;
-          if (Number.isInteger(a.slowmode) && a.slowmode >= 0) patch.rateLimitPerUser = Math.min(21600, a.slowmode);
-          if (Number.isInteger(a.userLimit) && a.userLimit >= 0) patch.userLimit = Math.min(99, a.userLimit);
+          if (typeof a.topic === "string" && a.topic.slice(0, 1024) !== (ch.topic || "")) patch.topic = a.topic.slice(0, 1024);
+          if (typeof a.nsfw === "boolean" && Boolean(ch.nsfw) !== a.nsfw) patch.nsfw = a.nsfw;
+          if (Number.isInteger(a.slowmode) && a.slowmode >= 0 && (ch.rateLimitPerUser ?? 0) !== Math.min(21600, a.slowmode)) {
+            patch.rateLimitPerUser = Math.min(21600, a.slowmode);
+          }
+          if (Number.isInteger(a.userLimit) && a.userLimit >= 0 && (ch.userLimit ?? 0) !== Math.min(99, a.userLimit)) {
+            patch.userLimit = Math.min(99, a.userLimit);
+          }
           if (a.parentId === null) {
-            patch.parent = null;
+            if (ch.parentId !== null) patch.parent = null;
           } else {
             const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId ? stripSnowflake(String(a.parentId)) : undefined;
             if (rawParent) {
               const parentCh = guild.channels.cache.get(rawParent);
               if (!parentCh || parentCh.type !== ChannelType.GuildCategory) throw new Error("Geçersiz kategori ID");
-              patch.parent = parentCh.id;
+              if (ch.parentId !== parentCh.id) patch.parent = parentCh.id;
             }
           }
         }
         const pos = parseNonNegInt(a.position);
+        const hadFieldInput =
+          a.name !== undefined ||
+          typeof a.topic === "string" ||
+          typeof a.nsfw === "boolean" ||
+          Number.isInteger(a.slowmode) ||
+          Number.isInteger(a.userLimit) ||
+          a.parentId === null ||
+          Boolean(a.parentId || a.parentRef);
         if (!Object.keys(patch).length && pos === null) {
+          if (hadFieldInput) {
+            results.push(`[OK] Zaten güncel: **${isCat ? ch.name : `#${ch.name}`}**`);
+            return;
+          }
           throw new Error("Güncellenecek alan belirtilmedi");
         }
         if (Object.keys(patch).length > 0) {
@@ -748,8 +834,10 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         await ch.delete();
         results.push(`[OK] Kanal silindi: **#${name}**`);
       } else if (a.type === "create_role" && a.name) {
+        const cleanName = sanitizeEntityName(a.name);
+        if (!cleanName) throw new Error("Geçerli bir ad belirtilmedi (kanal/kategori/rol adlarında özel sunucu emojisi kullanılamaz)");
         const role = await guild.roles.create({
-          name: String(a.name).slice(0, 100),
+          name: cleanName,
           color: sanitizeColor(a.color),
           hoist: Boolean(a.hoist),
           mentionable: Boolean(a.mentionable),
@@ -766,14 +854,23 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         if (!role) throw new Error("Rol bulunamadı");
         if (role.managed || role.position >= botRole.position) throw new Error("Bot hiyerarşisi yetersiz");
         const patch = {};
-        if (a.name) patch.name = String(a.name).slice(0, 100);
+        if (a.name !== undefined) {
+          const cleanName = sanitizeEntityName(a.name);
+          if (!cleanName) throw new Error("Geçerli bir ad belirtilmedi (kanal/kategori/rol adlarında özel sunucu emojisi kullanılamaz)");
+          if (cleanName !== role.name) patch.name = cleanName;
+        }
         const c = sanitizeColor(a.color);
         if (c) patch.color = c;
         if (typeof a.hoist === "boolean") patch.hoist = a.hoist;
         if (typeof a.mentionable === "boolean") patch.mentionable = a.mentionable;
         const pos = parseNonNegInt(a.position);
         const canSetPos = pos !== null && pos >= 1 && typeof role.setPosition === "function";
+        const hadFieldInput = a.name !== undefined || Boolean(c) || typeof a.hoist === "boolean" || typeof a.mentionable === "boolean";
         if (!Object.keys(patch).length && !canSetPos) {
+          if (hadFieldInput) {
+            results.push(`[OK] Zaten güncel: **@${role.name}**`);
+            return;
+          }
           throw new Error("Güncellenecek alan belirtilmedi");
         }
         if (Object.keys(patch).length > 0) {
@@ -1039,37 +1136,121 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
       } else {
         throw new Error(`Desteklenmeyen veya eksik işlem (${a.type})`);
       }
+      })(), 10000);
       ok++;
     } catch (err) {
       fail++;
-      results.push(`[HATA] ${a.type}: ${err.message}`);
+      const targetHint = a.channelId ? ` (${resolveChannel(a.channelId)?.name || a.channelId})` : a.roleId ? ` (${guild.roles.cache.get(resolveRoleId(a.roleId))?.name || a.roleId})` : "";
+      results.push(`[HATA] ${a.type}${targetHint}: ${formatActionError(err)}`);
     }
   }
 
   return { ok, fail, results };
 }
 
-const activeSessions = new Set();
+const activeSessions = new Map();
 const FOLLOWUP_TIMEOUT_MS = 3 * 60 * 1000;
 
-async function awaitNextMessage(channel, ownerId, convKey) {
-  try {
-    const collected = await channel.awaitMessages({
+function createSession() {
+  return {
+    cancelled: false,
+    reason: null,
+    inCollector: false,
+    pendingPlanMsg: null,
+    abortController: new AbortController(),
+    collectors: new Set(),
+    cancel(reason = "cancelled") {
+      if (this.cancelled) return;
+      this.cancelled = true;
+      this.reason = reason;
+      try {
+        this.abortController.abort();
+      } catch {}
+      for (const col of this.collectors) {
+        try {
+          col.stop(reason);
+        } catch {}
+      }
+      this.collectors.clear();
+    },
+  };
+}
+
+function awaitNextMessage(channel, ownerId, convKey, session) {
+  if (session.cancelled) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    session.inCollector = true;
+    const collector = channel.createMessageCollector({
       filter: (m) => m.author.id === ownerId && !m.author.bot && m.content.trim().length > 0,
       max: 1,
       time: FOLLOWUP_TIMEOUT_MS,
-      errors: ["time"],
     });
-    const text = collected.first().content.trim();
-    if (/^(çık|cik|bitir|kapat|iptal)$/i.test(text)) {
-      conversations.delete(convKey);
-      await channel.send("Sohbet sonlandırıldı.").catch(() => {});
-      return null;
-    }
-    return text;
-  } catch {
-    return null;
-  }
+    session.collectors.add(collector);
+
+    collector.on("end", async (collected) => {
+      session.collectors.delete(collector);
+      session.inCollector = false;
+      if (session.cancelled || !collected.size) {
+        return resolve(null);
+      }
+      const text = collected.first().content.trim();
+      if (isExitCommand(text) || isCancelWord(text)) {
+        conversations.delete(convKey);
+        await channel.send("Sohbet sonlandırıldı.").catch(() => {});
+        return resolve(null);
+      }
+      return resolve(text);
+    });
+  });
+}
+
+function awaitPlanDecision(planMsg, channel, ownerId, session) {
+  if (session.cancelled) return Promise.resolve({ kind: "cancelled" });
+  return new Promise((resolve) => {
+    let settled = false;
+    session.inCollector = true;
+    session.pendingPlanMsg = planMsg;
+
+    const btnCol = planMsg.createMessageComponentCollector({
+      filter: (i) => i.user.id === ownerId && (i.customId === "ai_confirm" || i.customId === "ai_cancel"),
+      max: 1,
+      time: 60000,
+    });
+    const msgCol = channel.createMessageCollector({
+      filter: (m) => m.author.id === ownerId && !m.author.bot && m.content.trim().length > 0,
+      max: 1,
+      time: 60000,
+    });
+    session.collectors.add(btnCol);
+    session.collectors.add(msgCol);
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      session.inCollector = false;
+      session.pendingPlanMsg = null;
+      session.collectors.delete(btnCol);
+      session.collectors.delete(msgCol);
+      try { btnCol.stop("done"); } catch {}
+      try { msgCol.stop("done"); } catch {}
+      resolve(result);
+    };
+
+    btnCol.on("collect", (btn) => {
+      finish(btn.customId === "ai_confirm" ? { kind: "confirm", btn } : { kind: "cancel_btn", btn });
+    });
+
+    msgCol.on("collect", (msg) => {
+      const text = msg.content.trim();
+      if (isExitCommand(text)) return finish({ kind: "exit_chat" });
+      if (isCancelWord(text)) return finish({ kind: "cancel_chat" });
+      return finish({ kind: "new_prompt", text });
+    });
+
+    btnCol.on("end", () => {
+      if (!settled) finish(session.cancelled ? { kind: "cancelled" } : { kind: "timeout" });
+    });
+  });
 }
 
 function buildReplyEmbed(raw) {
@@ -1154,47 +1335,75 @@ module.exports = {
 
     const channel = interaction.channel;
     const convKey = `${interaction.guild.id}_${interaction.user.id}`;
-    if (activeSessions.has(channel.id)) {
-      return interaction.reply({
-        content: "ℹ️ Bu kanalda zaten aktif bir AI sohbeti var. Mesaj yazarak devam edebilir veya `bitir` yazarak kapatabilirsin.",
-        ephemeral: true,
-      });
+    let prompt = interaction.options.getString("istek").trim();
+
+    if (isExitCommand(prompt) || isCancelWord(prompt)) {
+      const prev = activeSessions.get(channel.id);
+      if (prev) {
+        prev.pendingPlanMsg?.edit({ components: [] }).catch(() => {});
+        prev.cancel("slash_exit");
+        activeSessions.delete(channel.id);
+      }
+      conversations.delete(convKey);
+      return interaction.reply({ content: "Sohbet sonlandırıldı." }).catch(() => {});
     }
 
-    activeSessions.add(channel.id);
-    let prompt = interaction.options.getString("istek").trim();
+    const prev = activeSessions.get(channel.id);
+    if (prev) {
+      prev.pendingPlanMsg?.edit({ components: [] }).catch(() => {});
+      prev.cancel("superseded");
+      activeSessions.delete(channel.id);
+    }
+
+    const session = createSession();
+    activeSessions.set(channel.id, session);
     await interaction.reply({ content: `🤖 AI sohbeti başladı. *(Kapatmak için \`bitir\` yazabilirsin.)*` }).catch(() => {});
 
+    const onBgMessage = (m) => {
+      if (session.cancelled || session.inCollector) return;
+      if (m.channelId !== channel.id || m.author.id !== ownerId || m.author.bot) return;
+      if (!isExitCommand(m.content)) return;
+      session.cancel("user_exit");
+      conversations.delete(convKey);
+      session.pendingPlanMsg?.edit({ components: [] }).catch(() => {});
+      channel.send("Sohbet sonlandırıldı.").catch(() => {});
+    };
+    client.on("messageCreate", onBgMessage);
+
     try {
-      await interaction.guild.roles.fetch().catch(() => {});
-      await interaction.guild.channels.fetch().catch(() => {});
-      await interaction.guild.emojis.fetch().catch(() => {});
+      await withTimeout(interaction.guild.roles.fetch(), 5000).catch(() => {});
+      await withTimeout(interaction.guild.channels.fetch(), 5000).catch(() => {});
+      await withTimeout(interaction.guild.emojis.fetch(), 5000).catch(() => {});
 
       const wlUsers = (security.getWhitelist(interaction.guild.id).users || []).slice(0, 20);
       for (const uid of wlUsers) {
+        if (session.cancelled) break;
+        if (!/^\d{15,22}$/.test(String(uid))) continue;
         if (!interaction.guild.members.cache.has(uid)) {
-          await interaction.guild.members.fetch(uid).catch(async () => {
+          await withTimeout(interaction.guild.members.fetch(uid), 5000).catch(async () => {
             if (!client.users.cache.has(uid)) {
-              await client.users.fetch(uid).catch(() => {});
+              await withTimeout(client.users.fetch(uid), 5000).catch(() => {});
             }
           });
         }
       }
 
-      while (prompt) {
+      while (prompt && !session.cancelled) {
         const thinking = await channel.send("Düşünüyorum...").catch(() => null);
 
         let plan;
         try {
-          plan = await askGemini(interaction.guild, prompt, getHistory(convKey), channel);
+          plan = await askGemini(interaction.guild, prompt, getHistory(convKey), channel, session.abortController.signal);
         } catch (err) {
+          if (session.cancelled) break;
           console.error("[ai-yonet]", err?.response?.data || err.message);
           const errText = `AI yanıt veremedi: ${err?.response?.data?.error?.message || err.message}`.slice(0, 1950);
           if (thinking) await thinking.edit(errText).catch(() => {});
           else await channel.send(errText).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey);
+          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
           continue;
         }
+        if (session.cancelled) break;
 
         // Sohbet / soru-cevap / plan-liste modu: embed varsa doğrudan göster (onay butonu yok)
         if (!plan.actions.length) {
@@ -1209,7 +1418,7 @@ module.exports = {
           };
           if (thinking) await thinking.edit(payload).catch(() => {});
           else await channel.send(payload).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey);
+          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
           continue;
         }
 
@@ -1231,30 +1440,44 @@ module.exports = {
           : await channel.send({ embeds: [previewEmbed], components: [confirmRow] }).catch(() => null);
         if (!planMsg) break;
 
-        let btn;
-        try {
-          btn = await planMsg.awaitMessageComponent({
-            filter: (i) => i.user.id === ownerId && (i.customId === "ai_confirm" || i.customId === "ai_cancel"),
-            time: 60000,
-          });
-        } catch {
+        const decision = await awaitPlanDecision(planMsg, channel, ownerId, session);
+        if (decision.kind === "cancelled") {
+          break;
+        }
+        if (decision.kind === "timeout") {
           pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Süre doldu, uygulanmadı.)`);
           await planMsg.edit({ content: "Onay süresi doldu, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey);
+          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
           continue;
         }
-
-        if (btn.customId === "ai_cancel") {
+        if (decision.kind === "cancel_btn") {
           pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Kullanıcı iptal etti, uygulanmadı.)`);
-          await btn.update({ content: "İptal edildi, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey);
+          await decision.btn.update({ content: "İptal edildi, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
+          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          continue;
+        }
+        if (decision.kind === "cancel_chat") {
+          pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Kullanıcı iptal etti, uygulanmadı.)`);
+          await planMsg.edit({ content: "İptal edildi, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
+          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          continue;
+        }
+        if (decision.kind === "exit_chat") {
+          conversations.delete(convKey);
+          await planMsg.edit({ content: "Plan iptal edildi, sohbet sonlandırıldı.", embeds: [], components: [] }).catch(() => {});
+          break;
+        }
+        if (decision.kind === "new_prompt") {
+          pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Plan yeni mesajla geçersiz kılındı, uygulanmadı.)`);
+          await planMsg.edit({ content: "Önceki plan iptal edildi.", embeds: [], components: [] }).catch(() => {});
+          prompt = decision.text;
           continue;
         }
 
-        await btn.update({ content: "İşlemler uygulanıyor...", embeds: [], components: [] }).catch(() => {});
+        await decision.btn.update({ content: "İşlemler uygulanıyor...", embeds: [], components: [] }).catch(() => {});
 
-        const botMember = await interaction.guild.members.fetch(client.user.id);
-        const { ok, fail, results } = await executeActions(interaction.guild, botMember.roles.highest, plan.actions, channel);
+        const botMember = await withTimeout(interaction.guild.members.fetch(client.user.id), 5000).catch(() => interaction.guild.members.me);
+        const { ok, fail, results } = await executeActions(interaction.guild, botMember?.roles?.highest, plan.actions, channel, session);
         pushHistory(convKey, prompt, `Uygulandı (${ok} başarılı, ${fail} hata): ${results.join(" | ").slice(0, 400)}`);
 
         const resultEmbed = new EmbedBuilder()
@@ -1263,10 +1486,13 @@ module.exports = {
           .setDescription(results.join("\n").slice(0, 4000));
 
         await planMsg.edit({ content: null, embeds: [resultEmbed], components: [] }).catch(() => {});
-        prompt = await awaitNextMessage(channel, ownerId, convKey);
+        if (session.cancelled) break;
+        prompt = await awaitNextMessage(channel, ownerId, convKey, session);
       }
     } finally {
-      activeSessions.delete(channel.id);
+      client.removeListener("messageCreate", onBgMessage);
+      session.cancel("finally");
+      if (activeSessions.get(channel.id) === session) activeSessions.delete(channel.id);
     }
   },
   _internal: {
@@ -1278,5 +1504,9 @@ module.exports = {
     readBotSettings,
     buildChannelTree,
     formatPlanHistory,
+    sanitizeEntityName,
+    isExitCommand,
+    isCancelWord,
+    formatActionError,
   },
 };

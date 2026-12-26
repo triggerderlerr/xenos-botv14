@@ -29,6 +29,11 @@ const client = new Client({
   },
   partials: PARTIALS,
   retryLimit: 3,
+  rest: {
+    rejectOnRateLimit: (info) =>
+      info.timeToReset > 8000 ||
+      (info.method?.toLowerCase() === "patch" && info.route === "/channels/:id"),
+  },
 });
 
 client.slashCommands = new Collection();
