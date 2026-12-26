@@ -17,6 +17,7 @@ const INTENTS = [
   GatewayIntentBits.GuildEmojisAndStickers,
   GatewayIntentBits.GuildVoiceStates,
   GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.GuildMessageReactions,
   GatewayIntentBits.MessageContent,
 ];
 const PARTIALS = Object.values(Partials);
@@ -140,6 +141,9 @@ const loadEvents = () => {
 
   // Butonlu kurulum paneli (/kurulum)
   require('./utils/helpers/settingsPanel').registerSettingsPanelHandler(client);
+
+  // Emoji tepki rol (reaction role) sistemi
+  require('./utils/helpers/reactionRoles').registerReactionRoleHandler(client);
 
   console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi ve alt sistemler yüklendi (${Date.now() - startedAt}ms)`);
 };
