@@ -3,7 +3,7 @@ const config = require("../../utils/constants/config.json");
 const security = require("../../utils/helpers/security");
 
 module.exports = {
-  name: "guvenli-liste",
+  name: "whitelist",
   description: "Koruma sistemlerinden muaf olacak üyeleri, rolleri ve işlem limitini yönetir.",
   type: 1,
   options: [
