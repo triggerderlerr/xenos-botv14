@@ -234,7 +234,7 @@ function applyBotSetting(guild, refs, key, value) {
   return `[OK] ${meta.label}: \`${str}\``;
 }
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
 const MAX_ACTIONS = 20;
 const MAX_HISTORY_TURNS = 12; // son 6 kullanıcı + 6 asistan mesajı
 const HISTORY_TTL_MS = 15 * 60 * 1000;
