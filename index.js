@@ -134,6 +134,10 @@ const loadEvents = () => {
   const punishSystem = require('./utils/helpers/punishSystem');
   client.once('ready', () => punishSystem.startJailScheduler(client));
 
+  // Ücretsiz oyun ve indirim takip zamanlayıcısı
+  const freeGames = require('./utils/helpers/freeGames');
+  client.once('ready', () => freeGames.startFreeGamesScheduler(client));
+
   console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi ve alt sistemler yüklendi (${Date.now() - startedAt}ms)`);
 };
 
