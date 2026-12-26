@@ -5,6 +5,7 @@ const db = require("../database/kv");
 const EPIC_URL = "https://store-site-backend-static.ak.epicgames.com/freeGamesPromotions?locale=tr&country=TR&allowCountries=TR";
 const STEAM_SPECIALS_URL = "https://store.steampowered.com/api/featuredcategories?cc=TR&l=turkish";
 const GAMERPOWER_STEAM_URL = "https://www.gamerpower.com/api/giveaways?platform=steam&type=game";
+const GAMERPOWER_GOG_URL = "https://www.gamerpower.com/api/giveaways?platform=gog&type=game";
 
 const HTTP_TIMEOUT_MS = 10000;
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -32,6 +33,7 @@ function getConfig(guildId) {
       roleId: null,
       epic: true,
       steamFree: true,
+      gog: true,
       steamDeals: true,
       minDiscount: 50,
     };
@@ -42,6 +44,7 @@ function getConfig(guildId) {
     roleId: cfg.roleId || null,
     epic: cfg.epic !== false,
     steamFree: cfg.steamFree !== false,
+    gog: cfg.gog !== false,
     steamDeals: cfg.steamDeals !== undefined ? cfg.steamDeals !== false : cfg.dealsEnabled !== false,
     minDiscount: Number.isFinite(cfg.minDiscount) ? Math.max(10, Math.min(95, Math.floor(cfg.minDiscount))) : 50,
   };
@@ -158,10 +161,10 @@ async function fetchEpicFreeGames() {
   return { current, upcoming };
 }
 
-async function fetchSteamFreeGiveaways() {
+async function fetchGamerPowerGiveaways(url, source, fallbackUrl) {
   const list = [];
   try {
-    const res = await axios.get(GAMERPOWER_STEAM_URL, {
+    const res = await axios.get(url, {
       timeout: HTTP_TIMEOUT_MS,
       headers: { "User-Agent": "XenosBot/1.0" },
     });
@@ -171,9 +174,9 @@ async function fetchSteamFreeGiveaways() {
       if (!item || item.status !== "Active" || !item.title) continue;
       list.push({
         id: `gp:${item.id}`,
-        source: "steam-free",
+        source,
         title: item.title,
-        url: item.open_giveaway_url || item.gamerpower_url || "https://store.steampowered.com/",
+        url: item.open_giveaway_url || item.gamerpower_url || fallbackUrl,
         image: item.image || item.thumbnail || null,
         worth: item.worth && item.worth !== "N/A" ? item.worth : null,
         description: String(item.description || "").slice(0, 260),
@@ -181,9 +184,17 @@ async function fetchSteamFreeGiveaways() {
       });
     }
   } catch (err) {
-    console.warn("[FREE GAMES] GamerPower API hatası:", err.message);
+    console.warn(`[FREE GAMES] GamerPower (${source}) API hatası:`, err.message);
   }
   return list;
+}
+
+async function fetchSteamFreeGiveaways() {
+  return fetchGamerPowerGiveaways(GAMERPOWER_STEAM_URL, "steam-free", "https://store.steampowered.com/");
+}
+
+async function fetchGogFreeGiveaways() {
+  return fetchGamerPowerGiveaways(GAMERPOWER_GOG_URL, "gog-free", "https://www.gog.com/");
 }
 
 async function fetchSteamSpecials(minDiscount = 50) {
@@ -223,52 +234,57 @@ async function fetchSteamSpecials(minDiscount = 50) {
 }
 
 function buildDealEmbed(item) {
-  const embed = new EmbedBuilder().setURL(item.url).setTimestamp();
+  const embed = new EmbedBuilder().setURL(item.url).setTitle(item.title).setTimestamp();
 
   if (item.source === "epic") {
-    embed
-      .setColor("#10B981")
-      .setTitle(item.title)
-      .addFields({ name: "Mağaza", value: "Epic Games", inline: true });
-
+    const lines = [];
     if (item.isUpcoming) {
-      embed.setDescription("Yakında ücretsiz olacak.");
-      if (item.startTimestamp) {
-        embed.addFields({ name: "Başlangıç", value: `<t:${item.startTimestamp}:F>`, inline: true });
-      }
+      if (item.startTimestamp) lines.push(`<t:${item.startTimestamp}:d> tarihinde ücretsiz olacak`);
+      else lines.push("Yakında ücretsiz olacak");
     } else {
-      embed.setDescription("Şu an Epic Games üzerinde ücretsiz.");
-      if (item.endTimestamp) {
-        embed.addFields({ name: "Bitiş", value: `<t:${item.endTimestamp}:R>`, inline: true });
-      }
+      const pricePart = item.originalPrice ? `~~${item.originalPrice}~~ **Ücretsiz**` : "**Ücretsiz**";
+      if (item.endTimestamp) lines.push(`<t:${item.endTimestamp}:d> tarihine kadar ${pricePart}`);
+      else lines.push(`Şu an ${pricePart}`);
     }
-    if (item.originalPrice) {
-      embed.addFields({ name: "Normal fiyat", value: item.originalPrice, inline: true });
-    }
+    lines.push("", `[Tarayıcıda aç](${item.url})`);
+
+    embed
+      .setColor("#2B2D31")
+      .setDescription(lines.join("\n"))
+      .setFooter({ text: "Epic Games" });
+  } else if (item.source === "gog-free") {
+    const lines = [];
+    const pricePart = item.worth ? `~~${item.worth}~~ **Ücretsiz**` : "**Ücretsiz**";
+    if (item.endDate) lines.push(`${item.endDate} tarihine kadar ${pricePart}`);
+    else lines.push(`Şu an ${pricePart}`);
+    lines.push("", `[Tarayıcıda aç](${item.url})`);
+
+    embed
+      .setColor("#86328A")
+      .setDescription(lines.join("\n"))
+      .setFooter({ text: "GOG.com" });
   } else if (item.source === "steam-free") {
+    const lines = [];
+    const pricePart = item.worth ? `~~${item.worth}~~ **Ücretsiz**` : "**Ücretsiz**";
+    if (item.endDate) lines.push(`${item.endDate} tarihine kadar ${pricePart}`);
+    else lines.push(`Şu an ${pricePart}`);
+    lines.push("", `[Tarayıcıda aç](${item.url})`);
+
     embed
       .setColor("#10B981")
-      .setTitle(item.title)
-      .setDescription(item.description || "Steam üzerinde ücretsiz dağıtım aktif.")
-      .addFields({ name: "Mağaza", value: "Steam (ücretsiz dağıtım)", inline: true });
-    if (item.worth) {
-      embed.addFields({ name: "Normal fiyat", value: item.worth, inline: true });
-    }
-    if (item.endDate) {
-      embed.addFields({ name: "Bitiş", value: item.endDate, inline: true });
-    }
+      .setDescription(lines.join("\n"))
+      .setFooter({ text: "Steam" });
   } else {
+    const lines = [];
+    lines.push(`~~${item.originalPrice}~~ **${item.finalPrice}** (-%${item.discountPercent})`);
+    if (item.endTimestamp) lines.push(`Bitiş: <t:${item.endTimestamp}:R>`);
+    lines.push("", `[Tarayıcıda aç](${item.url})`);
+
     embed
       .setColor("#3B82F6")
       .setTitle(`${item.title} (%${item.discountPercent} indirim)`)
-      .addFields(
-        { name: "Mağaza", value: "Steam", inline: true },
-        { name: "Normal fiyat", value: item.originalPrice, inline: true },
-        { name: "İndirimli fiyat", value: item.finalPrice, inline: true }
-      );
-    if (item.endTimestamp) {
-      embed.addFields({ name: "Bitiş", value: `<t:${item.endTimestamp}:R>`, inline: true });
-    }
+      .setDescription(lines.join("\n"))
+      .setFooter({ text: "Steam" });
   }
 
   if (item.image) embed.setImage(item.image);
@@ -276,12 +292,13 @@ function buildDealEmbed(item) {
 }
 
 async function fetchAllSources() {
-  const [epic, steamFree, steamDealsAll] = await Promise.all([
+  const [epic, steamFree, gogFree, steamDealsAll] = await Promise.all([
     fetchEpicFreeGames(),
     fetchSteamFreeGiveaways(),
+    fetchGogFreeGiveaways(),
     fetchSteamSpecials(10),
   ]);
-  return { epic, steamFree, steamDealsAll };
+  return { epic, steamFree, gogFree, steamDealsAll };
 }
 
 function collectFreePending(cfg, seenSet, sources) {
@@ -293,6 +310,11 @@ function collectFreePending(cfg, seenSet, sources) {
   }
   if (cfg.steamFree) {
     for (const item of sources.steamFree) {
+      if (!seenSet.has(item.id)) pending.push(item);
+    }
+  }
+  if (cfg.gog && Array.isArray(sources.gogFree)) {
+    for (const item of sources.gogFree) {
       if (!seenSet.has(item.id)) pending.push(item);
     }
   }
@@ -408,6 +430,7 @@ module.exports = {
   pickEpicImage,
   fetchEpicFreeGames,
   fetchSteamFreeGiveaways,
+  fetchGogFreeGiveaways,
   fetchSteamSpecials,
   fetchAllSources,
   collectFreePending,
