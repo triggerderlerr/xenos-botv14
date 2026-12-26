@@ -743,18 +743,19 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         for (const p of a.deny || []) if (ALLOWED_PERMS.has(p)) permPatch[p] = false;
         await ch.permissionOverwrites.edit(targetId, permPatch, { type: OverwriteType.Role });
         results.push(`[OK] İzin güncellendi: **#${ch.name}**`);
-      } else if (a.type === "send_message" && a.content) {
+      } else if (a.type === "send_message" && (a.content || a.description)) {
         const ch = resolveChannel(a.channelId);
         if (!ch || !ch.send) throw new Error("Metin kanalı bulunamadı");
+        const msgContent = String(a.content || a.description);
         let sentMsg;
         if (a.title) {
           const emb = new EmbedBuilder()
             .setColor(sanitizeColor(a.color) || "#14b8a6")
             .setTitle(String(a.title).slice(0, 256))
-            .setDescription(String(a.content).slice(0, 4000));
+            .setDescription(msgContent.slice(0, 4000));
           sentMsg = await ch.send({ embeds: [emb] });
         } else {
-          sentMsg = await ch.send({ content: String(a.content).slice(0, 2000) });
+          sentMsg = await ch.send({ content: msgContent.slice(0, 2000) });
         }
         if (sentMsg && Array.isArray(a.reactions)) {
           for (const emoji of a.reactions.slice(0, 10)) {
@@ -950,7 +951,7 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         panels[sentMsg.id] = panelData;
         rolePanel.savePanels(guild.id, panels);
         results.push(`[OK] Butonlu rol paneli gönderildi: **#${ch.name}** (${resolvedRoles.length} rol)`);
-      } else if (a.type === "create_reaction_role" && a.roleId && a.emoji && a.content) {
+      } else if (a.type === "create_reaction_role" && a.roleId && a.emoji && (a.content || a.description)) {
         const ch = resolveChannel(a.channelId);
         if (!ch || !ch.send) throw new Error("Metin kanalı bulunamadı");
         const role = guild.roles.cache.get(resolveRoleId(a.roleId));
@@ -963,15 +964,16 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
           throw new Error(`Emoji bulunamadı veya geçersiz (${a.emoji})`);
         }
 
+        const msgContent = String(a.content || a.description);
         let sentMsg;
         if (a.title) {
           const emb = new EmbedBuilder()
             .setColor(sanitizeColor(a.color) || "#14b8a6")
             .setTitle(String(a.title).slice(0, 256))
-            .setDescription(String(a.content).slice(0, 4000));
+            .setDescription(msgContent.slice(0, 4000));
           sentMsg = await ch.send({ embeds: [emb] });
         } else {
-          sentMsg = await ch.send({ content: String(a.content).slice(0, 2000) });
+          sentMsg = await ch.send({ content: msgContent.slice(0, 2000) });
         }
         await sentMsg.react(resolved.reactValue);
         reactionRoles.addMapping(guild.id, sentMsg.id, resolved.key, role.id);
@@ -1014,8 +1016,16 @@ async function awaitNextMessage(channel, ownerId, convKey) {
 
 function buildReplyEmbed(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const title = raw.title ? String(raw.title).trim().slice(0, 256) : null;
-  const description = raw.description ? String(raw.description).trim().slice(0, 4000) : null;
+  let title = raw.title ? String(raw.title).trim() : null;
+  let description = raw.description ? String(raw.description).trim() : null;
+
+  if (title && title.length > 100) {
+    description = description ? `${title}\n\n${description}` : title;
+    title = null;
+  }
+
+  title = title ? title.slice(0, 256) : null;
+  description = description ? description.slice(0, 4000) : null;
   const fields = Array.isArray(raw.fields)
     ? raw.fields
         .filter((f) => f && f.name && f.value)
