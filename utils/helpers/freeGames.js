@@ -233,6 +233,12 @@ async function fetchSteamSpecials(minDiscount = 50) {
   return list;
 }
 
+const STORE_LOGOS = {
+  epic: "https://www.google.com/s2/favicons?sz=128&domain=store.epicgames.com",
+  steam: "https://www.google.com/s2/favicons?sz=128&domain=store.steampowered.com",
+  gog: "https://www.google.com/s2/favicons?sz=128&domain=www.gog.com",
+};
+
 function buildDealEmbed(item) {
   const embed = new EmbedBuilder().setURL(item.url).setTitle(item.title).setTimestamp();
 
@@ -250,6 +256,7 @@ function buildDealEmbed(item) {
 
     embed
       .setColor("#2B2D31")
+      .setThumbnail(STORE_LOGOS.epic)
       .setDescription(lines.join("\n"))
       .setFooter({ text: "Epic Games" });
   } else if (item.source === "gog-free") {
@@ -261,6 +268,7 @@ function buildDealEmbed(item) {
 
     embed
       .setColor("#86328A")
+      .setThumbnail(STORE_LOGOS.gog)
       .setDescription(lines.join("\n"))
       .setFooter({ text: "GOG.com" });
   } else if (item.source === "steam-free") {
@@ -272,6 +280,7 @@ function buildDealEmbed(item) {
 
     embed
       .setColor("#10B981")
+      .setThumbnail(STORE_LOGOS.steam)
       .setDescription(lines.join("\n"))
       .setFooter({ text: "Steam" });
   } else {
@@ -283,6 +292,7 @@ function buildDealEmbed(item) {
 
     embed
       .setColor("#3B82F6")
+      .setThumbnail(STORE_LOGOS.steam)
       .setDescription(lines.join("\n"))
       .setFooter({ text: "Steam" });
   }
