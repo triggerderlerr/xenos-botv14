@@ -23,7 +23,8 @@ const TABS = [
   { id: "koruma", label: "Koruma" },
   { id: "log", label: "Log ve Karşılama" },
   { id: "destek", label: "Destek ve Ceza" },
-  { id: "diger", label: "Oyun ve Seviye" },
+  { id: "oyunlar", label: "Ücretsiz ve İndirim" },
+  { id: "diger", label: "Diğer" },
 ];
 
 const TOGGLE_DEFS = {
@@ -93,7 +94,16 @@ function toggleBtn(id, label, on) {
 
 function renderPanel(guild, tab = "koruma") {
   const guildId = guild.id;
-  const safeTab = TABS.some((t) => t.id === tab) ? tab : "koruma";
+  let subView = "free";
+  let baseTab = tab;
+  if (tab === "oyunlar_deals") {
+    baseTab = "oyunlar";
+    subView = "deals";
+  } else if (tab === "oyunlar_free") {
+    baseTab = "oyunlar";
+    subView = "free";
+  }
+  const safeTab = TABS.some((t) => t.id === baseTab) ? baseTab : "koruma";
   const rows = [tabRow(safeTab)];
 
   if (safeTab === "koruma") {
@@ -259,31 +269,146 @@ function renderPanel(guild, tab = "koruma") {
     return { embeds: [embed], components: rows };
   }
 
+  if (safeTab === "oyunlar") {
+    const fgCfg = freeGames.getConfig(guildId);
+    const isDeals = subView === "deals";
+
+    const embed = new EmbedBuilder()
+      .setColor(isDeals ? "#3B82F6" : "#10B981")
+      .setTitle(
+        isDeals
+          ? `${guild.name} - Steam İndirim Ayarları`
+          : `${guild.name} - Ücretsiz Oyun Ayarları`
+      )
+      .setDescription(
+        isDeals
+          ? "Steam indirim bildirimleri ücretsiz oyunlardan ayrı bir kanal ve rol kullanır."
+          : "Epic Games ve Steam ücretsiz oyun bildirimleri indirimlerden ayrı bir kanal ve rol kullanır."
+      );
+
+    if (isDeals) {
+      embed.addFields(
+        { name: "İndirim Takibi", value: fmtState(fgCfg.dealsEnabled), inline: true },
+        { name: "İndirim Kanalı", value: fmtChannel(guild, fgCfg.dealsChannelId), inline: true },
+        { name: "Bildirim Rolü", value: fmtRole(guild, fgCfg.dealsRoleId), inline: true },
+        { name: "En düşük indirim", value: `%${fgCfg.minDiscount}`, inline: true }
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("cfgp_tab_oyunlar_free")
+            .setLabel("Ücretsiz Oyun")
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId("cfgp_tab_oyunlar_deals")
+            .setLabel("İndirim")
+            .setStyle(ButtonStyle.Primary),
+          toggleBtn("steamdeals", "Takip", fgCfg.dealsEnabled),
+          new ButtonBuilder()
+            .setCustomId("cfgp_btn_mindisc")
+            .setLabel(`Min: %${fgCfg.minDiscount}`)
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId("cfgp_btn_freecheck")
+            .setLabel("Kontrol Et")
+            .setStyle(ButtonStyle.Secondary)
+        )
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ChannelSelectMenuBuilder()
+            .setCustomId("cfgp_selch_deals")
+            .setPlaceholder("İndirim bildirim kanalını seç")
+            .setChannelTypes(ChannelType.GuildText)
+        )
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new RoleSelectMenuBuilder()
+            .setCustomId("cfgp_selrole_deals")
+            .setPlaceholder("İndirim bildirim rolünü seç")
+        )
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("cfgp_btn_dealsrolereset")
+            .setLabel("Rolü Temizle")
+            .setStyle(ButtonStyle.Secondary)
+        )
+      );
+    } else {
+      embed.addFields(
+        { name: "Ücretsiz Takibi", value: fmtState(fgCfg.enabled), inline: true },
+        { name: "Oyun Kanalı", value: fmtChannel(guild, fgCfg.channelId), inline: true },
+        { name: "Bildirim Rolü", value: fmtRole(guild, fgCfg.roleId), inline: true },
+        { name: "Epic Games", value: fmtState(fgCfg.epic), inline: true },
+        { name: "Steam Ücretsiz", value: fmtState(fgCfg.steamFree), inline: true }
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("cfgp_tab_oyunlar_free")
+            .setLabel("Ücretsiz Oyun")
+            .setStyle(ButtonStyle.Primary),
+          new ButtonBuilder()
+            .setCustomId("cfgp_tab_oyunlar_deals")
+            .setLabel("İndirim")
+            .setStyle(ButtonStyle.Secondary),
+          toggleBtn("freegames", "Takip", fgCfg.enabled),
+          toggleBtn("epic", "Epic", fgCfg.epic),
+          toggleBtn("steamfree", "Steam", fgCfg.steamFree)
+        )
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ChannelSelectMenuBuilder()
+            .setCustomId("cfgp_selch_freegames")
+            .setPlaceholder("Ücretsiz oyun bildirim kanalını seç")
+            .setChannelTypes(ChannelType.GuildText)
+        )
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new RoleSelectMenuBuilder()
+            .setCustomId("cfgp_selrole_freegames")
+            .setPlaceholder("Ücretsiz oyun bildirim rolünü seç")
+        )
+      );
+      rows.push(
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder()
+            .setCustomId("cfgp_btn_freecheck")
+            .setLabel("Şimdi Kontrol Et")
+            .setStyle(ButtonStyle.Secondary),
+          new ButtonBuilder()
+            .setCustomId("cfgp_btn_freerolereset")
+            .setLabel("Rolü Temizle")
+            .setStyle(ButtonStyle.Secondary)
+        )
+      );
+    }
+
+    return { embeds: [embed], components: rows };
+  }
+
   // tab === "diger"
   const otorolId = db.get(`otorol_${guildId}`);
-  const fgCfg = freeGames.getConfig(guildId);
   const wgCfg = wordGame.getConfig(guildId);
   const lvlCfg = db.get(`levelCfg_${guildId}`) || { mode: "off" };
 
   const embed = new EmbedBuilder()
     .setColor("#2B2D31")
-    .setTitle(`${guild.name} - Oyun ve Seviye`)
-    .setDescription("Otorol, ücretsiz oyun takibi ve kelime oyunu ayarlarını buradan yönetebilirsin.")
+    .setTitle(`${guild.name} - Diğer Ayarlar`)
+    .setDescription("Otorol, seviye bildirimi ve kelime oyunu ayarlarını buradan yönetebilirsin.")
     .addFields(
       { name: "Otorol", value: fmtRole(guild, otorolId), inline: true },
       { name: "Seviye Bildirimi", value: lvlCfg.mode === "channel" ? fmtChannel(guild, lvlCfg.logChannelId) : lvlCfg.mode === "current" ? "Yazılan kanal" : "Kapalı", inline: true },
-      { name: "Ücretsiz Oyun", value: fmtState(fgCfg.enabled), inline: true },
-      { name: "Oyun Kanalı", value: fmtChannel(guild, fgCfg.channelId), inline: true },
       { name: "Kelime Oyunu", value: wgCfg?.enabled ? `Açık (${fmtChannel(guild, wgCfg.channelId)})` : "Kapalı", inline: true }
     );
 
   rows.push(
     new ActionRowBuilder().addComponents(
-      toggleBtn("freegames", "Ücretsiz Oyun", fgCfg.enabled),
-      new ButtonBuilder()
-        .setCustomId("cfgp_btn_freecheck")
-        .setLabel("Oyunları Kontrol Et")
-        .setStyle(ButtonStyle.Secondary),
       toggleBtn("wordgame", "Kelime Oyunu", Boolean(wgCfg?.enabled))
     )
   );
@@ -292,14 +417,6 @@ function renderPanel(guild, tab = "koruma") {
       new RoleSelectMenuBuilder()
         .setCustomId("cfgp_selrole_otorol")
         .setPlaceholder("Otorol seç")
-    )
-  );
-  rows.push(
-    new ActionRowBuilder().addComponents(
-      new ChannelSelectMenuBuilder()
-        .setCustomId("cfgp_selch_freegames")
-        .setPlaceholder("Ücretsiz oyun bildirim kanalını seç")
-        .setChannelTypes(ChannelType.GuildText)
     )
   );
   rows.push(
@@ -413,7 +530,31 @@ function registerSettingsPanelHandler(client) {
             });
           }
           freeGames.saveConfig(guildId, { ...cur, enabled: !cur.enabled });
-          return interaction.update(renderPanel(guild, "diger"));
+          return interaction.update(renderPanel(guild, "oyunlar_free"));
+        }
+
+        if (name === "epic") {
+          const cur = freeGames.getConfig(guildId);
+          freeGames.saveConfig(guildId, { ...cur, epic: !cur.epic });
+          return interaction.update(renderPanel(guild, "oyunlar_free"));
+        }
+
+        if (name === "steamfree") {
+          const cur = freeGames.getConfig(guildId);
+          freeGames.saveConfig(guildId, { ...cur, steamFree: !cur.steamFree });
+          return interaction.update(renderPanel(guild, "oyunlar_free"));
+        }
+
+        if (name === "steamdeals") {
+          const cur = freeGames.getConfig(guildId);
+          if (!cur.dealsEnabled && !cur.dealsChannelId) {
+            return interaction.reply({
+              content: "Önce aşağıdaki menüden indirim bildirim kanalını seç.",
+              ephemeral: true,
+            });
+          }
+          freeGames.saveConfig(guildId, { ...cur, dealsEnabled: !cur.dealsEnabled });
+          return interaction.update(renderPanel(guild, "oyunlar_deals"));
         }
 
         if (name === "wordgame") {
@@ -457,6 +598,27 @@ function registerSettingsPanelHandler(client) {
         return interaction.update(renderPanel(guild, "log"));
       }
 
+      if (interaction.isButton() && id === "cfgp_btn_mindisc") {
+        const steps = [30, 50, 60, 70, 80, 90];
+        const cur = freeGames.getConfig(guildId);
+        const idx = steps.indexOf(cur.minDiscount);
+        const nextVal = steps[(idx + 1) % steps.length];
+        freeGames.saveConfig(guildId, { ...cur, minDiscount: nextVal });
+        return interaction.update(renderPanel(guild, "oyunlar_deals"));
+      }
+
+      if (interaction.isButton() && id === "cfgp_btn_freerolereset") {
+        const cur = freeGames.getConfig(guildId);
+        freeGames.saveConfig(guildId, { ...cur, roleId: null });
+        return interaction.update(renderPanel(guild, "oyunlar_free"));
+      }
+
+      if (interaction.isButton() && id === "cfgp_btn_dealsrolereset") {
+        const cur = freeGames.getConfig(guildId);
+        freeGames.saveConfig(guildId, { ...cur, dealsRoleId: null });
+        return interaction.update(renderPanel(guild, "oyunlar_deals"));
+      }
+
       if (interaction.isButton() && id === "cfgp_btn_ticketreset") {
         if (!isAdmin) {
           return interaction.reply({ content: "Bu işlem için Yönetici yetkisi gerekiyor.", ephemeral: true });
@@ -497,20 +659,24 @@ function registerSettingsPanelHandler(client) {
 
       if (interaction.isButton() && id === "cfgp_btn_freecheck") {
         const cur = freeGames.getConfig(guildId);
-        if (!cur.enabled || !cur.channelId) {
+        const freeActive = Boolean(cur.enabled && cur.channelId);
+        const dealsActive = Boolean(cur.dealsEnabled && cur.dealsChannelId);
+        if (!freeActive && !dealsActive) {
           return interaction.reply({
-            content: "Önce bir ücretsiz oyun kanalı seç ve sistemi aç.",
+            content: "Önce ücretsiz oyun veya indirim kanalını seçip takibi aç.",
             ephemeral: true,
           });
         }
         await interaction.deferReply({ ephemeral: true });
         const sources = await freeGames.fetchAllSources();
-        const sent = await freeGames.broadcastToGuild(client, guildId, sources);
-        return interaction.editReply({
-          content: sent > 0
-            ? `<#${cur.channelId}> kanalına ${sent} yeni oyun/indirim gönderildi.`
-            : "Şu an gönderilmemiş yeni fırsat yok.",
-        });
+        const { freeSent, dealsSent, total } = await freeGames.broadcastSplitToGuild(client, guildId, sources);
+        if (total === 0) {
+          return interaction.editReply({ content: "Şu an gönderilmemiş yeni fırsat yok." });
+        }
+        const parts = [];
+        if (freeActive) parts.push(`Ücretsiz (<#${cur.channelId}>): ${freeSent}`);
+        if (dealsActive) parts.push(`İndirim (<#${cur.dealsChannelId}>): ${dealsSent}`);
+        return interaction.editReply({ content: `Gönderilen yeni bildirimler:\n${parts.join("\n")}` });
       }
 
       // Channel selectors
@@ -540,7 +706,12 @@ function registerSettingsPanelHandler(client) {
         if (id === "cfgp_selch_freegames") {
           const prev = freeGames.getConfig(guildId);
           freeGames.saveConfig(guildId, { ...prev, enabled: true, channelId: chId });
-          return interaction.update(renderPanel(guild, "diger"));
+          return interaction.update(renderPanel(guild, "oyunlar_free"));
+        }
+        if (id === "cfgp_selch_deals") {
+          const prev = freeGames.getConfig(guildId);
+          freeGames.saveConfig(guildId, { ...prev, dealsEnabled: true, dealsChannelId: chId });
+          return interaction.update(renderPanel(guild, "oyunlar_deals"));
         }
         if (id === "cfgp_selch_wordgame") {
           const prev = wordGame.getConfig(guildId);
@@ -587,6 +758,16 @@ function registerSettingsPanelHandler(client) {
           const prev = punishSystem.getJailConfig(guildId);
           punishSystem.saveJailConfig(guildId, { ...prev, roleId });
           return interaction.update(renderPanel(guild, "destek"));
+        }
+        if (id === "cfgp_selrole_freegames") {
+          const prev = freeGames.getConfig(guildId);
+          freeGames.saveConfig(guildId, { ...prev, roleId });
+          return interaction.update(renderPanel(guild, "oyunlar_free"));
+        }
+        if (id === "cfgp_selrole_deals") {
+          const prev = freeGames.getConfig(guildId);
+          freeGames.saveConfig(guildId, { ...prev, dealsRoleId: roleId });
+          return interaction.update(renderPanel(guild, "oyunlar_deals"));
         }
         if (id === "cfgp_selrole_otorol") {
           db.set(`otorol_${guildId}`, roleId);
