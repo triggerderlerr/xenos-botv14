@@ -276,13 +276,13 @@ function buildDealEmbed(item) {
       .setFooter({ text: "Steam" });
   } else {
     const lines = [];
-    lines.push(`~~${item.originalPrice}~~ **${item.finalPrice}** (-%${item.discountPercent})`);
-    if (item.endTimestamp) lines.push(`Bitiş: <t:${item.endTimestamp}:R>`);
+    const pricePart = item.originalPrice ? `~~${item.originalPrice}~~ **Ücretsiz**` : "**Ücretsiz**";
+    if (item.endTimestamp) lines.push(`<t:${item.endTimestamp}:d> tarihine kadar ${pricePart}`);
+    else lines.push(`Şu an ${pricePart}`);
     lines.push("", `[Tarayıcıda aç](${item.url})`);
 
     embed
       .setColor("#3B82F6")
-      .setTitle(`${item.title} (%${item.discountPercent} indirim)`)
       .setDescription(lines.join("\n"))
       .setFooter({ text: "Steam" });
   }
@@ -296,7 +296,7 @@ async function fetchAllSources() {
     fetchEpicFreeGames(),
     fetchSteamFreeGiveaways(),
     fetchGogFreeGiveaways(),
-    fetchSteamSpecials(10),
+    fetchSteamSpecials(100),
   ]);
   return { epic, steamFree, gogFree, steamDealsAll };
 }
@@ -325,7 +325,7 @@ function collectDealsPending(cfg, seenSet, sources) {
   const pending = [];
   if (!cfg.steamDeals) return pending;
   for (const item of sources.steamDealsAll) {
-    if (item.discountPercent < cfg.minDiscount) continue;
+    if (item.discountPercent < 100) continue;
     if (!seenSet.has(item.id)) pending.push(item);
   }
   return pending;
