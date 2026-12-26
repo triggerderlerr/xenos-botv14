@@ -234,7 +234,7 @@ async function fetchSteamSpecials(minDiscount = 50) {
 }
 
 const STORE_LOGOS = {
-  epic: "https://www.google.com/s2/favicons?sz=128&domain=store.epicgames.com",
+  epic: "https://img.icons8.com/ios-filled/256/ffffff/epic-games.png",
   steam: "https://www.google.com/s2/favicons?sz=128&domain=store.steampowered.com",
   gog: "https://www.google.com/s2/favicons?sz=128&domain=www.gog.com",
 };
