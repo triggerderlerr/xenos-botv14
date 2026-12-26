@@ -606,6 +606,7 @@ Değişiklik ve uygulama ("actions": [...]): Kullanıcı açıkça işlem istedi
 Referans zinciri ve araç seçimi: Aynı planda yeni oluşturulan kategori veya rolü bağlarken "key" tanımlayıp "parentRef", "channelId", "roleId" veya "targetId" ile referans ver. Emojiye tıklayınca rol vermek için "create_reaction_role", butonlu veya menülü rol seçimi için "create_role_panel" kullan ("send_message" + "reactions" rol vermez). Kullanıcı açıkça istemedikçe hiçbir kanal veya rol silme.
 Sıralama ve konumlandırma: KanalAgaci içindeki kategoriler ve her kategorinin altındaki kanallar yukarıdan aşağıya gerçek sırasıyla (0 = en üst) verilir. Bir kanalı bulunduğu kategorinin en üstüne taşımak veya belirli bir sıraya koymak için "edit_channel" (veya yeni açarken "create_channel") içinde "position": 0 (0 = en üst, 1 = ikinci sıra...) kullan; sadece sıra değiştirmek için yalnızca "channelId" ve "position" vermen yeterlidir. Aynı şekilde kategori sırasını da "edit_channel" + "position" ile, rol hiyerarşi sırasını da "edit_role" + "position" ile değiştirebilirsin.
 Emoji kısıtı: Discord kanal, kategori ve rol İSİMLERİNDE (name alanında) sunucu özel emoji kodlarını (<:ad:id> veya <a:ad:id>) desteklemez ve ham metin olarak bozuk gösterir. Kanal, kategori ve rol adlarında yalnızca standart Unicode emojiler (▪️, 📌, 💬, 🛡️ vb.) kullan; özel Emojiler listesini yalnızca mesaj metinlerinde, embedlerde, butonlarda ve tepki rollerinde kullan.
+Stats sistemi: Bot yalnızca 3 sayaç kanalı destekler: statKanal1 (Toplam), statKanal2 (Üye) ve statKanal3 (Bot). Saat veya Çevrimiçi sayacı yoktur, bu kanalları açma. Yeni stats kanalı oluştururken her birine "key" ver ve aynı planda set_setting ile statKanal1/statKanal2/statKanal3 olarak bağla, ardından statsDurum: true yap; başlangıç sayılarını UyeSayilari alanından al.
 </execution_principles>
 
 <writing_style>
@@ -672,6 +673,9 @@ Durum: Info kategorisinde "⭐ | vouches" ve "❓ | faq", Shop kategorisinde "�
     "create_reaction_role",
   ]);
 
+  const botCount = guild.members?.cache ? [...guild.members.cache.values()].filter((m) => m?.user?.bot).length : 0;
+  const totalMembers = guild.memberCount ?? guild.members?.cache?.size ?? 0;
+  const memberCounts = { toplam: totalMembers, uye: Math.max(0, totalMembers - botCount), bot: botCount };
   const sessionPoolText = formatSessionPool(history);
   const payload = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -680,7 +684,7 @@ Durum: Info kategorisinde "⭐ | vouches" ve "❓ | faq", Shop kategorisinde "�
         role: "user",
         parts: [
           {
-            text: `<server_state>\nSunucu: ${guild.name} (${guild.id})\nAktifKanal: ${JSON.stringify(activeChannel)}\nBotAyarlari: ${JSON.stringify(botSettings)}\nKanalAgaci: ${JSON.stringify(channelTree)}\nRoller: ${JSON.stringify(roles)}\nEmojiler: ${JSON.stringify(emojis)}\n</server_state>\n\n<session_pool>\n${sessionPoolText}\n</session_pool>\n\n<user_request>\n${safePrompt}\n</user_request>`,
+            text: `<server_state>\nSunucu: ${guild.name} (${guild.id})\nUyeSayilari: ${JSON.stringify(memberCounts)}\nAktifKanal: ${JSON.stringify(activeChannel)}\nBotAyarlari: ${JSON.stringify(botSettings)}\nKanalAgaci: ${JSON.stringify(channelTree)}\nRoller: ${JSON.stringify(roles)}\nEmojiler: ${JSON.stringify(emojis)}\n</server_state>\n\n<session_pool>\n${sessionPoolText}\n</session_pool>\n\n<user_request>\n${safePrompt}\n</user_request>`,
           },
         ],
       },
