@@ -10,7 +10,7 @@
  */
 const assert = require("assert");
 const aiYonet = require("../commands/xenos-developer/ai-yonet");
-const { askGemini, buildReplyEmbed, stripSnowflake, describeAction, buildChannelTree, formatPlanHistory } = aiYonet._internal;
+const { askGemini, buildReplyEmbed, stripSnowflake, describeAction, buildChannelTree, formatPlanHistory, executeActions } = aiYonet._internal;
 
 const ACTIVE_CHANNEL = { id: "100000000000000001", name: "bot-command" };
 const FREE_GAMES_CH = { id: "100000000000000002", name: "free-games" };
@@ -92,7 +92,50 @@ function runOfflineChecks() {
   assert.ok(hist.includes("Alan 1: Değer 1"), "Expected field 1 in history");
   assert.ok(hist.includes("Alan 2: Değer 2"), "Expected field 2 in history");
 
+  const posDesc = describeAction({ type: "edit_channel", channelId: PRODUCT_CH.id, position: 0 }, g, ACTIVE_CHANNEL);
+  assert.ok(posDesc.includes("hwid-spoofer"), `Expected channel name in posDesc, got: ${posDesc}`);
+  assert.ok(posDesc.includes("Products"), `Expected category name in posDesc, got: ${posDesc}`);
+  assert.ok(posDesc.includes("sıra: 0 (en üst)"), `Expected position label in posDesc, got: ${posDesc}`);
+
   console.log("[OFFLINE] All checks passed.");
+}
+
+async function runAsyncOfflineChecks() {
+  const fakeCh = {
+    id: PRODUCT_CH.id,
+    name: "📌 | info",
+    type: 0,
+    parentId: "100000000000000099",
+    editCalls: 0,
+    posCalls: [],
+    async edit() {
+      this.editCalls++;
+    },
+    async setPosition(p) {
+      this.posCalls.push(p);
+    },
+  };
+  const fakeGuild = {
+    id: "999999999999999999",
+    channels: {
+      cache: new Map([
+        [PRODUCT_CH.id, fakeCh],
+        ["100000000000000099", { id: "100000000000000099", name: "Products", type: 4 }],
+      ]),
+    },
+    roles: { cache: new Map() },
+  };
+  const botRole = { position: 10 };
+
+  const res1 = await executeActions(fakeGuild, botRole, [{ type: "edit_channel", channelId: PRODUCT_CH.id, position: "0" }], ACTIVE_CHANNEL);
+  assert.strictEqual(res1.ok, 1, `Expected ok=1 for position-only edit, got: ${JSON.stringify(res1)}`);
+  assert.strictEqual(fakeCh.editCalls, 0, "Position-only edit must not call ch.edit");
+  assert.deepStrictEqual(fakeCh.posCalls, [0], "Expected setPosition(0)");
+
+  const res2 = await executeActions(fakeGuild, botRole, [{ type: "edit_channel", channelId: PRODUCT_CH.id, name: "yeni-info", position: 0 }], ACTIVE_CHANNEL);
+  assert.strictEqual(res2.ok, 1, `Expected ok=1 for name+position edit, got: ${JSON.stringify(res2)}`);
+  assert.strictEqual(fakeCh.editCalls, 1, "Name+position edit must call ch.edit once");
+  assert.deepStrictEqual(fakeCh.posCalls, [0, 0], "Expected setPosition(0) after ch.edit");
 }
 
 const LIVE_CASES = [
@@ -165,6 +208,16 @@ const LIVE_CASES = [
       assert.ok(!/\b(gönderdim|yaptım|oluşturdum)\b/i.test(plan.summary), `Preview used past tense: ${plan.summary}`);
     },
   },
+  {
+    name: "move channel to top of category",
+    prompt: "Products kategorisindeki hwid-spoofer kanalını kategorinin en üstüne taşı",
+    check: (plan) => {
+      const ed = plan.actions.find(
+        (a) => a.type === "edit_channel" && stripSnowflake(a.channelId) === PRODUCT_CH.id && Number(a.position) === 0
+      );
+      assert.ok(ed, "Expected edit_channel action moving hwid-spoofer to position 0");
+    },
+  },
 ];
 
 async function runLiveChecks() {
@@ -194,5 +247,7 @@ async function runLiveChecks() {
 
 (async () => {
   runOfflineChecks();
+  await runAsyncOfflineChecks();
+  console.log("[OFFLINE] Async checks passed.");
   await runLiveChecks();
 })();
