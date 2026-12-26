@@ -32,9 +32,7 @@ function getConfig(guildId) {
       roleId: null,
       epic: true,
       steamFree: true,
-      dealsEnabled: false,
-      dealsChannelId: null,
-      dealsRoleId: null,
+      steamDeals: true,
       minDiscount: 50,
     };
   }
@@ -44,9 +42,7 @@ function getConfig(guildId) {
     roleId: cfg.roleId || null,
     epic: cfg.epic !== false,
     steamFree: cfg.steamFree !== false,
-    dealsEnabled: Boolean(cfg.dealsEnabled),
-    dealsChannelId: cfg.dealsChannelId || null,
-    dealsRoleId: cfg.dealsRoleId || null,
+    steamDeals: cfg.steamDeals !== undefined ? cfg.steamDeals !== false : cfg.dealsEnabled !== false,
     minDiscount: Number.isFinite(cfg.minDiscount) ? Math.max(10, Math.min(95, Math.floor(cfg.minDiscount))) : 50,
   };
 }
@@ -305,6 +301,7 @@ function collectFreePending(cfg, seenSet, sources) {
 
 function collectDealsPending(cfg, seenSet, sources) {
   const pending = [];
+  if (!cfg.steamDeals) return pending;
   for (const item of sources.steamDealsAll) {
     if (item.discountPercent < cfg.minDiscount) continue;
     if (!seenSet.has(item.id)) pending.push(item);
@@ -313,10 +310,11 @@ function collectDealsPending(cfg, seenSet, sources) {
 }
 
 function collectPendingForConfig(cfg, seenSet, sources) {
-  const pending = [];
-  if (cfg.enabled) pending.push(...collectFreePending(cfg, seenSet, sources));
-  if (cfg.dealsEnabled) pending.push(...collectDealsPending(cfg, seenSet, sources));
-  return pending;
+  if (!cfg.enabled) return [];
+  return [
+    ...collectFreePending(cfg, seenSet, sources),
+    ...collectDealsPending(cfg, seenSet, sources),
+  ];
 }
 
 async function sendBatch(guild, channelId, roleId, items, seen) {
@@ -345,31 +343,18 @@ async function sendBatch(guild, channelId, roleId, items, seen) {
 
 async function broadcastSplitToGuild(client, guildId, sources) {
   const cfg = getConfig(guildId);
-  const freeActive = Boolean(cfg.enabled && cfg.channelId);
-  const dealsActive = Boolean(cfg.dealsEnabled && cfg.dealsChannelId);
-  if (!freeActive && !dealsActive) return { freeSent: 0, dealsSent: 0, total: 0 };
+  if (!cfg.enabled || !cfg.channelId) return { freeSent: 0, dealsSent: 0, total: 0 };
 
   const guild = client.guilds.cache.get(guildId);
   if (!guild) return { freeSent: 0, dealsSent: 0, total: 0 };
 
   const seen = getSeenSet(guildId);
-  let freeSent = 0;
-  let dealsSent = 0;
+  const pending = collectPendingForConfig(cfg, seen, sources);
+  if (!pending.length) return { freeSent: 0, dealsSent: 0, total: 0 };
 
-  if (freeActive) {
-    const freePending = collectFreePending(cfg, seen, sources);
-    freeSent = await sendBatch(guild, cfg.channelId, cfg.roleId, freePending, seen);
-  }
-
-  if (dealsActive) {
-    const dealsPending = collectDealsPending(cfg, seen, sources);
-    dealsSent = await sendBatch(guild, cfg.dealsChannelId, cfg.dealsRoleId, dealsPending, seen);
-  }
-
-  if (freeSent > 0 || dealsSent > 0) {
-    saveSeenSet(guildId, seen);
-  }
-  return { freeSent, dealsSent, total: freeSent + dealsSent };
+  const sent = await sendBatch(guild, cfg.channelId, cfg.roleId, pending, seen);
+  if (sent > 0) saveSeenSet(guildId, seen);
+  return { freeSent: sent, dealsSent: 0, total: sent };
 }
 
 async function broadcastToGuild(client, guildId, sources) {
@@ -381,12 +366,7 @@ async function checkAndBroadcastAll(client) {
   if (isChecking) return;
   const targets = db
     .all()
-    .filter((e) => {
-      if (!e.id.startsWith("freeGamesCfg_") || !e.data) return false;
-      const freeActive = Boolean(e.data.enabled && e.data.channelId);
-      const dealsActive = Boolean(e.data.dealsEnabled && e.data.dealsChannelId);
-      return freeActive || dealsActive;
-    })
+    .filter((e) => e.id.startsWith("freeGamesCfg_") && e.data?.enabled && e.data?.channelId)
     .map((e) => e.id.slice("freeGamesCfg_".length));
   if (!targets.length) return;
 
