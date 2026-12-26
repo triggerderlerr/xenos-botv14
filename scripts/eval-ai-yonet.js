@@ -10,18 +10,21 @@
  */
 const assert = require("assert");
 const aiYonet = require("../commands/xenos-developer/ai-yonet");
-const { askGemini, buildReplyEmbed, stripSnowflake, describeAction } = aiYonet._internal;
+const { askGemini, buildReplyEmbed, stripSnowflake, describeAction, buildChannelTree, formatPlanHistory } = aiYonet._internal;
 
 const ACTIVE_CHANNEL = { id: "100000000000000001", name: "bot-command" };
 const FREE_GAMES_CH = { id: "100000000000000002", name: "free-games" };
 const PRODUCT_CH = { id: "100000000000000003", name: "hwid-spoofer" };
+const REVIEWS_CH = { id: "100000000000000004", name: "💬 | reviews" };
 
 function makeFakeGuild() {
   const channels = new Map([
-    [ACTIVE_CHANNEL.id, { id: ACTIVE_CHANNEL.id, name: ACTIVE_CHANNEL.name, type: 0, parentId: null }],
-    [FREE_GAMES_CH.id, { id: FREE_GAMES_CH.id, name: FREE_GAMES_CH.name, type: 0, parentId: null }],
-    [PRODUCT_CH.id, { id: PRODUCT_CH.id, name: PRODUCT_CH.name, type: 0, parentId: "100000000000000099" }],
-    ["100000000000000099", { id: "100000000000000099", name: "Products", type: 4, parentId: null }],
+    [ACTIVE_CHANNEL.id, { id: ACTIVE_CHANNEL.id, name: ACTIVE_CHANNEL.name, type: 0, parentId: null, rawPosition: 0 }],
+    [FREE_GAMES_CH.id, { id: FREE_GAMES_CH.id, name: FREE_GAMES_CH.name, type: 0, parentId: null, rawPosition: 1 }],
+    ["100000000000000098", { id: "100000000000000098", name: "Information", type: 4, parentId: null, rawPosition: 0 }],
+    [REVIEWS_CH.id, { id: REVIEWS_CH.id, name: REVIEWS_CH.name, type: 0, parentId: "100000000000000098", rawPosition: 0 }],
+    ["100000000000000099", { id: "100000000000000099", name: "Products", type: 4, parentId: null, rawPosition: 1 }],
+    [PRODUCT_CH.id, { id: PRODUCT_CH.id, name: PRODUCT_CH.name, type: 0, parentId: "100000000000000099", rawPosition: 0 }],
   ]);
   const roles = new Map([
     ["200000000000000001", { id: "200000000000000001", name: "Free Games", position: 1, managed: false }],
@@ -62,6 +65,33 @@ function runOfflineChecks() {
   const desc = describeAction({ type: "send_message", channelId: "here", content: "hi" }, g, ACTIVE_CHANNEL);
   assert.ok(desc.includes("bot-command"), `Expected bot-command in description, got: ${desc}`);
 
+  const tree = buildChannelTree(g);
+  const productsCat = tree.categories.find((c) => c.name === "Products");
+  const infoCat = tree.categories.find((c) => c.name === "Information");
+  assert.ok(productsCat && productsCat.channels.some((c) => c.name === "hwid-spoofer"), "Expected Products -> hwid-spoofer in channel tree");
+  assert.ok(infoCat && infoCat.channels.some((c) => c.name === "💬 | reviews"), "Expected Information -> 💬 | reviews in channel tree");
+  const uncatNames = tree.uncategorized.map((c) => c.name);
+  assert.ok(uncatNames.includes("bot-command") && uncatNames.includes("free-games"), "Expected bot-command and free-games in uncategorized");
+
+  const hist = formatPlanHistory(
+    {
+      replyEmbed: {
+        title: "Plan Başlığı",
+        description: "Plan açıklaması",
+        fields: [
+          { name: "Alan 1", value: "Değer 1" },
+          { name: "Alan 2", value: "Değer 2" },
+        ],
+      },
+    },
+    "Özet"
+  );
+  assert.ok(hist.includes("Özet"), "Expected summary in history");
+  assert.ok(hist.includes("Plan Başlığı"), "Expected title in history");
+  assert.ok(hist.includes("Plan açıklaması"), "Expected description in history");
+  assert.ok(hist.includes("Alan 1: Değer 1"), "Expected field 1 in history");
+  assert.ok(hist.includes("Alan 2: Değer 2"), "Expected field 2 in history");
+
   console.log("[OFFLINE] All checks passed.");
 }
 
@@ -80,6 +110,15 @@ const LIVE_CASES = [
     check: (plan) => {
       const text = `${plan.summary || ""}\n${plan.replyEmbed?.description || ""}`;
       assert.ok(text.length > 80, "Plan should contain concrete details, not an empty promise");
+    },
+  },
+  {
+    name: "cross-category duplicate avoidance",
+    prompt: "Products kategorisi için yeni eklenecek kanal önerisi planı oluştur",
+    check: (plan) => {
+      assert.strictEqual(plan.actions.length, 0, "Should not emit actions for recommendation plan");
+      assert.ok(plan.replyEmbed, "Should populate replyEmbed");
+      assert.ok(plan.thought && plan.thought.length > 0, "Should include non-empty thought reasoning");
     },
   },
   {
