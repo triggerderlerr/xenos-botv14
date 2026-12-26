@@ -3,9 +3,7 @@ const db = require("../../utils/database/kv");
 const embedBuilder = require("../../utils/helpers/embeds");
 const welcomeCard = require("../../utils/helpers/welcomeCard");
 const inviteTracker = require("../../utils/helpers/inviteTracker");
-
-const STATS_COOLDOWN_MS = 15000;
-const statsLastUpdate = new Map();
+const statsChannels = require("../../utils/helpers/statsChannels");
 
 module.exports = async (client, member) => {
   const guildId = member.guild.id;
@@ -13,19 +11,7 @@ module.exports = async (client, member) => {
   await inviteTracker.handleMemberLeaveInvite(member).catch(() => {});
 
   // 1) Stats sistemi açıksa kanal sayılarını rate-limit güvenli şekilde güncelle
-  if (db.get(`statsdurum_${guildId}`) === "açık") {
-    const now = Date.now();
-    if (now - (statsLastUpdate.get(guildId) || 0) >= STATS_COOLDOWN_MS) {
-      statsLastUpdate.set(guildId, now);
-      const toplam = db.get(`statkanal1_${guildId}`);
-      const uye = db.get(`statkanal2_${guildId}`);
-      const bot = db.get(`statkanal3_${guildId}`);
-
-      if (toplam) member.guild.channels.cache.get(toplam)?.setName(`💜 Toplam ${member.guild.memberCount}`).catch(() => {});
-      if (uye) member.guild.channels.cache.get(uye)?.setName(`💜 Üye ${member.guild.members.cache.filter((m) => m.user && !m.user.bot).size}`).catch(() => {});
-      if (bot) member.guild.channels.cache.get(bot)?.setName(`🤖 Bot - ${member.guild.members.cache.filter((m) => m.user && m.user.bot).size}`).catch(() => {});
-    }
-  }
+  statsChannels.updateGuildStatsChannels(member.guild);
 
   // 2) Gelen-Giden bildirim kanalı (logdurum_'dan bağımsız çalışır)
   const joinLeaveId = db.get(`gelenGidenKanal_${guildId}`);

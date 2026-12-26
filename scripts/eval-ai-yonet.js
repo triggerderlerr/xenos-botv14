@@ -10,6 +10,7 @@
  */
 const assert = require("assert");
 const aiYonet = require("../commands/xenos-developer/ai-yonet");
+const statsChannels = require("../utils/helpers/statsChannels");
 const {
   askGemini,
   buildReplyEmbed,
@@ -22,6 +23,10 @@ const {
   isExitCommand,
   isCancelWord,
   formatActionError,
+  createSession,
+  pushSessionPool,
+  formatSessionPool,
+  formatActionPlanHistory,
 } = aiYonet._internal;
 
 const ACTIVE_CHANNEL = { id: "100000000000000001", name: "bot-command" };
@@ -118,6 +123,26 @@ function runOfflineChecks() {
   assert.strictEqual(isExitCommand("kategori emojileri ▪️ olsun"), false, "Expected normal message not to be exit command");
   assert.strictEqual(isCancelWord("İptal"), true, "Expected isCancelWord('İptal') to be true");
   assert.ok(formatActionError({ name: "RateLimitError[/channels/:id]", timeToReset: 420000 }).includes("10 dakikada en fazla 2 kez"));
+
+  const s1 = createSession();
+  pushSessionPool(
+    s1,
+    "Istatistik sistemini kur",
+    formatActionPlanHistory({ summary: "Kuracağım." }, "1. Kanal oluştur: 💜 Toplam 10", "Kullanıcı iptal etti")
+  );
+  const poolText1 = formatSessionPool(s1.history);
+  assert.ok(poolText1.includes("💜 Toplam 10"), "Expected previewLines in session pool");
+  assert.ok(poolText1.includes("Kullanıcı iptal etti"), "Expected status note in session pool");
+  s1.cancel("user_exit");
+  assert.strictEqual(s1.history.length, 0, "Expected session history to be wiped on exit");
+
+  const s2 = createSession();
+  assert.strictEqual(s2.history.length, 0, "Expected new session to start with empty history");
+  assert.ok(formatSessionPool(s2.history).includes("ilk mesajı"), "Expected fresh session pool message");
+
+  assert.strictEqual(statsChannels.formatStatChannelName("🟢 | Toplam: 15", "💜 Toplam", 22), "🟢 | Toplam: 22");
+  assert.strictEqual(statsChannels.formatStatChannelName("⚪ | Üye", "💜 Üye", 19), "⚪ | Üye: 19");
+  assert.strictEqual(statsChannels.formatStatChannelName("Genel", "💜 Toplam", 22), "💜 Toplam 22");
 
   console.log("[OFFLINE] All checks passed.");
 }
@@ -267,6 +292,23 @@ const LIVE_CASES = [
       assert.ok(ed, "Expected edit_channel action moving hwid-spoofer to position 0");
     },
   },
+  {
+    name: "followup modifies canceled plan in session pool",
+    history: [
+      {
+        user: "Istatistik sistemini kur",
+        assistant: formatActionPlanHistory(
+          { summary: "İstatistik kanallarını oluşturacağım." },
+          "1. Kanal oluştur (voice): 💜 Toplam 10\n2. Kanal oluştur (voice): 💜 Üye 8\n3. Kanal oluştur (voice): 🤖 Bot 2",
+          "Kullanıcı bu planı iptal etti, henüz uygulanmadı; düzeltme isterse bu adımları güncelleyerek yeniden öner."
+        ),
+      },
+    ],
+    prompt: "Emojileri circle olsun",
+    check: (plan) => {
+      assert.ok(plan.actions.some((a) => a.type === "create_channel"), "Expected create_channel action reflecting circle emojis");
+    },
+  },
 ];
 
 async function runLiveChecks() {
@@ -280,7 +322,7 @@ async function runLiveChecks() {
 
   for (const tc of LIVE_CASES) {
     try {
-      const plan = await askGemini(guild, tc.prompt, [], ACTIVE_CHANNEL);
+      const plan = await askGemini(guild, tc.prompt, tc.history || [], ACTIVE_CHANNEL);
       tc.check(plan);
       console.log(`[PASS] ${tc.name}`);
       passed++;

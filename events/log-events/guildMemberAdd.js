@@ -7,9 +7,7 @@ const welcomeCard = require("../../utils/helpers/welcomeCard");
 const security = require("../../utils/helpers/security");
 const punishSystem = require("../../utils/helpers/punishSystem");
 const inviteTracker = require("../../utils/helpers/inviteTracker");
-
-const STATS_COOLDOWN_MS = 15000;
-const statsLastUpdate = new Map();
+const statsChannels = require("../../utils/helpers/statsChannels");
 
 //======================= KAYIT SİSTEMİ =============================
 
@@ -25,19 +23,7 @@ module.exports = async (client, member, reason) => {
   const kayıtknl = db.get(`kayitkanal_${guildId}`);
 
   // Stats sistemi açıksa kanal sayılarını rate-limit güvenli şekilde güncelle
-  if (db.get(`statsdurum_${guildId}`) === "açık") {
-    const now = Date.now();
-    if (now - (statsLastUpdate.get(guildId) || 0) >= STATS_COOLDOWN_MS) {
-      statsLastUpdate.set(guildId, now);
-      const toplam = db.get(`statkanal1_${guildId}`) || "";
-      const uye = db.get(`statkanal2_${guildId}`) || "";
-      const bot = db.get(`statkanal3_${guildId}`) || "";
-
-      if (toplam) member.guild.channels.cache.get(toplam)?.setName(`💜 Toplam ${member.guild.memberCount}`).catch(() => {});
-      if (uye) member.guild.channels.cache.get(uye)?.setName(`💜 Üye ${member.guild.members.cache.filter((m) => m.user && !m.user.bot).size}`).catch(() => {});
-      if (bot) member.guild.channels.cache.get(bot)?.setName(`🤖 Bot - ${member.guild.members.cache.filter((m) => m.user && m.user.bot).size}`).catch(() => {});
-    }
-  }
+  statsChannels.updateGuildStatsChannels(member.guild);
 
   // Aktif karantina varsa otorol verme, karantina rolünü yeniden uygula
   const isJailed = await punishSystem.reapplyJailIfActive(member).catch(() => false);
