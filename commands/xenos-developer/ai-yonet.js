@@ -183,6 +183,12 @@ function toBool(v) {
   return Boolean(v);
 }
 
+function parseNonNegInt(v) {
+  if (typeof v === "number" && Number.isInteger(v) && v >= 0) return v;
+  if (typeof v === "string" && /^\d+$/.test(v.trim())) return Number(v.trim());
+  return null;
+}
+
 function safeJsonParse(text) {
   const cleaned = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
   return JSON.parse(cleaned);
@@ -309,19 +315,52 @@ function describeAction(a, guild, currentChannel = null) {
   switch (a.type) {
     case "set_server_name":
       return `Sunucu adını \`${a.name}\` yap`;
-    case "create_category":
-      return `Kategori oluştur: **${a.name}**`;
-    case "create_channel":
-      return `Kanal oluştur (${a.channelType || "text"}): **${a.name}**` + (a.parentRef ? ` → *${a.parentRef}*` : a.parentId ? ` → *${chName(a.parentId)}*` : "");
+    case "create_category": {
+      const pos = parseNonNegInt(a.position);
+      return `Kategori oluştur: **${a.name}**` + (pos !== null ? ` (${pos === 0 ? "sıra: 0 / en üst" : `sıra: ${pos}`})` : "");
+    }
+    case "create_channel": {
+      const pos = parseNonNegInt(a.position);
+      return `Kanal oluştur (${a.channelType || "text"}): **${a.name}**` +
+        (a.parentRef ? ` → *${a.parentRef}*` : a.parentId ? ` → *${chName(a.parentId)}*` : "") +
+        (pos !== null ? ` (${pos === 0 ? "sıra: 0 / en üst" : `sıra: ${pos}`})` : "");
+    }
     case "edit_channel":
-    case "rename_channel":
-      return `Kanal düzenle: **#${chName(a.channelId)}**` + (a.name ? ` → \`${a.name}\`` : "");
-    case "delete_channel":
-      return `⚠️ Kanal sil: **#${chName(a.channelId)}**`;
-    case "create_role":
-      return `Rol oluştur: **${a.name}**` + (a.color ? ` (\`${a.color}\`)` : "");
-    case "edit_role":
-      return `Rol düzenle: **@${roleName(a.roleId)}**` + (a.name ? ` → \`${a.name}\`` : "");
+    case "rename_channel": {
+      const cleanId = stripSnowflake(String(a.channelId || ""));
+      const targetCh = guild.channels.cache.get(cleanId);
+      const parentName = targetCh?.parent?.name || (targetCh?.parentId ? guild.channels.cache.get(targetCh.parentId)?.name : null);
+      const isCat = targetCh?.type === ChannelType.GuildCategory;
+      const base = isCat
+        ? `Kategori düzenle: **${chName(a.channelId)}**`
+        : `Kanal düzenle: **#${chName(a.channelId)}**` + (parentName ? ` (*${parentName}*)` : "");
+      const parts = [];
+      if (a.name) parts.push(`ad: \`${a.name}\``);
+      if (a.parentRef) parts.push(`kategori: *${a.parentRef}*`);
+      else if (a.parentId) parts.push(`kategori: *${chName(a.parentId)}*`);
+      else if (a.parentId === null) parts.push("kategorisiz");
+      const pos = parseNonNegInt(a.position);
+      if (pos !== null) parts.push(pos === 0 ? "sıra: 0 (en üst)" : `sıra: ${pos}`);
+      return base + (parts.length ? ` → ${parts.join(", ")}` : "");
+    }
+    case "delete_channel": {
+      const cleanId = stripSnowflake(String(a.channelId || ""));
+      const targetCh = guild.channels.cache.get(cleanId);
+      const parentName = targetCh?.parent?.name || (targetCh?.parentId ? guild.channels.cache.get(targetCh.parentId)?.name : null);
+      return `⚠️ Kanal sil: **#${chName(a.channelId)}**` + (parentName ? ` (*${parentName}*)` : "");
+    }
+    case "create_role": {
+      const pos = parseNonNegInt(a.position);
+      return `Rol oluştur: **${a.name}**` + (a.color ? ` (\`${a.color}\`)` : "") + (pos !== null ? ` (sıra: ${pos})` : "");
+    }
+    case "edit_role": {
+      const pos = parseNonNegInt(a.position);
+      const parts = [];
+      if (a.name) parts.push(`ad: \`${a.name}\``);
+      if (a.color) parts.push(`renk: \`${a.color}\``);
+      if (pos !== null) parts.push(`sıra: ${pos}`);
+      return `Rol düzenle: **@${roleName(a.roleId)}**` + (parts.length ? ` → ${parts.join(", ")}` : "");
+    }
     case "delete_role":
       return `⚠️ Rol sil: **@${roleName(a.roleId)}**`;
     case "set_channel_permission":
@@ -467,12 +506,12 @@ Desteklenen action nesneleri:
 - { "type": "set_jail", "roleId": "id_veya_null" }
 - { "type": "set_invite", "channelId": "id_veya_null" }
 - { "type": "set_wordgame", "enabled": true, "channelId": "opsiyonel" }
-- { "type": "create_category", "name": "KATEGORİ", "key": "cat_1" }
-- { "type": "create_channel", "name": "kanal-adi", "channelType": "text|voice|announcement", "parentId": "opsiyonel_id", "parentRef": "opsiyonel_cat_key", "topic": "opsiyonel", "nsfw": false, "slowmode": 0, "userLimit": 0 }
-- { "type": "edit_channel", "channelId": "id", "name": "opsiyonel", "topic": "opsiyonel", "nsfw": true, "slowmode": 0, "userLimit": 0, "parentId": "opsiyonel_id", "parentRef": "opsiyonel_cat_key" }
+- { "type": "create_category", "name": "KATEGORİ", "position": "opsiyonel_0_en_ust", "key": "cat_1" }
+- { "type": "create_channel", "name": "kanal-adi", "channelType": "text|voice|announcement", "parentId": "opsiyonel_id", "parentRef": "opsiyonel_cat_key", "position": "opsiyonel_0_kategorinin_en_ustu", "topic": "opsiyonel", "nsfw": false, "slowmode": 0, "userLimit": 0 }
+- { "type": "edit_channel", "channelId": "id_veya_ref", "name": "opsiyonel", "position": "opsiyonel_0_en_ust", "topic": "opsiyonel", "nsfw": false, "slowmode": 0, "userLimit": 0, "parentId": "opsiyonel_id_veya_null", "parentRef": "opsiyonel_cat_key" }
 - { "type": "delete_channel", "channelId": "id" }
-- { "type": "create_role", "name": "Rol", "color": "#14b8a6", "hoist": false, "mentionable": false, "key": "role_1" }
-- { "type": "edit_role", "roleId": "id", "name": "opsiyonel", "color": "#14b8a6", "hoist": true, "mentionable": false }
+- { "type": "create_role", "name": "Rol", "color": "#14b8a6", "hoist": false, "mentionable": false, "position": "opsiyonel_sayi", "key": "role_1" }
+- { "type": "edit_role", "roleId": "id_veya_ref", "name": "opsiyonel", "color": "#14b8a6", "hoist": true, "mentionable": false, "position": "opsiyonel_sayi" }
 - { "type": "delete_role", "roleId": "id" }
 - { "type": "set_channel_permission", "channelId": "id_veya_ref", "targetId": "role_id_veya_everyone_veya_role_key", "allow": ["ViewChannel","SendMessages"], "deny": ["SendMessages"] }
 - { "type": "send_message", "channelId": "id_veya_ref", "title": "opsiyonel başlık", "content": "mesaj metni", "color": "opsiyonel_hex", "reactions": ["opsiyonel_emoji_veya_ozel_emoji_kodu"] }
@@ -496,6 +535,7 @@ Her yanıtta "thought" alanını önce doldur (en fazla 3-4 kısa cümle) ve sı
 Okuma ve planlama ("actions": []): Listeleme, inceleme, durum sorma ve öneri planı isteklerinde "actions": [] bırak ve tüm somut içeriği doğrudan "replyEmbed" içine yaz. "send_message" yalnızca bir kanala kalıcı duyuru veya mesaj bırakılması istendiğinde kullanılır. "Planı hazırladım, onaylarsan paylaşırım" gibi boş vaatler verme; mevcut durumu, diğer kategorilerdeki ilişkili kanalları ve gerçekten eksik olan adımları doğrudan yaz.
 Değişiklik ve uygulama ("actions": [...]): Kullanıcı açıkça işlem istediğinde veya önceki turda konuşulan plan için "uygula", "yap", "onaylıyorum" dediğinde "actions" dizisini doldur. "actions" doluysa işlemler henüz onay bekliyordur; "summary" içinde asla geçmiş zaman ("yaptım", "oluşturdum", "gönderdim") kullanma, gelecek veya plan zamanı ("oluşturacağım", "ayarlayacağım", "göndereceğim") kullan.
 Referans zinciri ve araç seçimi: Aynı planda yeni oluşturulan kategori veya rolü bağlarken "key" tanımlayıp "parentRef", "channelId", "roleId" veya "targetId" ile referans ver. Emojiye tıklayınca rol vermek için "create_reaction_role", butonlu veya menülü rol seçimi için "create_role_panel" kullan ("send_message" + "reactions" rol vermez). Kullanıcı açıkça istemedikçe hiçbir kanal veya rol silme.
+Sıralama ve konumlandırma: KanalAgaci içindeki kategoriler ve her kategorinin altındaki kanallar yukarıdan aşağıya gerçek sırasıyla (0 = en üst) verilir. Bir kanalı bulunduğu kategorinin en üstüne taşımak veya belirli bir sıraya koymak için "edit_channel" (veya yeni açarken "create_channel") içinde "position": 0 (0 = en üst, 1 = ikinci sıra...) kullan; sadece sıra değiştirmek için yalnızca "channelId" ve "position" vermen yeterlidir. Aynı şekilde kategori sırasını da "edit_channel" + "position" ile, rol hiyerarşi sırasını da "edit_role" + "position" ile değiştirebilirsin.
 </execution_principles>
 
 <writing_style>
@@ -639,8 +679,12 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
           name: String(a.name).slice(0, 100),
           type: ChannelType.GuildCategory,
         });
+        const pos = parseNonNegInt(a.position);
+        if (pos !== null && typeof cat.setPosition === "function") {
+          await cat.setPosition(pos);
+        }
         if (a.key) refs.set(a.key, cat.id);
-        results.push(`[OK] Kategori: **${cat.name}**`);
+        results.push(`[OK] Kategori: **${cat.name}**` + (pos !== null ? ` (sıra: ${pos})` : ""));
       } else if (a.type === "create_channel" && a.name) {
         const cType = CHANNEL_TYPE_MAP[a.channelType] ?? ChannelType.GuildText;
         const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId ? stripSnowflake(String(a.parentId)) : undefined;
@@ -655,25 +699,48 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
           if (Number.isInteger(a.userLimit) && a.userLimit >= 0) opts.userLimit = Math.min(99, a.userLimit);
         }
         const ch = await guild.channels.create(opts);
+        const pos = parseNonNegInt(a.position);
+        if (pos !== null && typeof ch.setPosition === "function") {
+          await ch.setPosition(pos);
+        }
         if (a.key) refs.set(a.key, ch.id);
-        results.push(`[OK] Kanal: **#${ch.name}**`);
+        const catInfo = parentCh ? ` (*${parentCh.name}*)` : "";
+        results.push(`[OK] Kanal: **#${ch.name}**${catInfo}` + (pos !== null ? ` (sıra: ${pos})` : ""));
       } else if ((a.type === "edit_channel" || a.type === "rename_channel") && a.channelId) {
         const ch = resolveChannel(a.channelId);
         if (!ch) throw new Error("Kanal bulunamadı");
+        const isCat = ch.type === ChannelType.GuildCategory;
         const patch = {};
         if (a.name) patch.name = String(a.name).slice(0, 100);
-        if (typeof a.topic === "string") patch.topic = a.topic.slice(0, 1024);
-        if (typeof a.nsfw === "boolean") patch.nsfw = a.nsfw;
-        if (Number.isInteger(a.slowmode) && a.slowmode >= 0) patch.rateLimitPerUser = Math.min(21600, a.slowmode);
-        if (Number.isInteger(a.userLimit) && a.userLimit >= 0) patch.userLimit = Math.min(99, a.userLimit);
-        const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId ? stripSnowflake(String(a.parentId)) : undefined;
-        if (rawParent) {
-          const parentCh = guild.channels.cache.get(rawParent);
-          if (!parentCh || parentCh.type !== ChannelType.GuildCategory) throw new Error("Geçersiz kategori ID");
-          patch.parent = parentCh.id;
+        if (!isCat) {
+          if (typeof a.topic === "string") patch.topic = a.topic.slice(0, 1024);
+          if (typeof a.nsfw === "boolean") patch.nsfw = a.nsfw;
+          if (Number.isInteger(a.slowmode) && a.slowmode >= 0) patch.rateLimitPerUser = Math.min(21600, a.slowmode);
+          if (Number.isInteger(a.userLimit) && a.userLimit >= 0) patch.userLimit = Math.min(99, a.userLimit);
+          if (a.parentId === null) {
+            patch.parent = null;
+          } else {
+            const rawParent = a.parentRef ? refs.get(a.parentRef) : a.parentId ? stripSnowflake(String(a.parentId)) : undefined;
+            if (rawParent) {
+              const parentCh = guild.channels.cache.get(rawParent);
+              if (!parentCh || parentCh.type !== ChannelType.GuildCategory) throw new Error("Geçersiz kategori ID");
+              patch.parent = parentCh.id;
+            }
+          }
         }
-        await ch.edit(patch);
-        results.push(`[OK] Kanal güncellendi: **#${ch.name}**`);
+        const pos = parseNonNegInt(a.position);
+        if (!Object.keys(patch).length && pos === null) {
+          throw new Error("Güncellenecek alan belirtilmedi");
+        }
+        if (Object.keys(patch).length > 0) {
+          await ch.edit(patch);
+        }
+        if (pos !== null && typeof ch.setPosition === "function") {
+          await ch.setPosition(pos);
+        }
+        const parentName = ch.parent?.name || (ch.parentId ? guild.channels.cache.get(ch.parentId)?.name : null);
+        const label = isCat ? `Kategori güncellendi: **${ch.name}**` : `Kanal güncellendi: **#${ch.name}**` + (parentName ? ` (*${parentName}*)` : "");
+        results.push(`[OK] ${label}` + (pos !== null ? ` (sıra: ${pos})` : ""));
       } else if (a.type === "delete_channel" && a.channelId) {
         const ch = resolveChannel(a.channelId);
         if (!ch) throw new Error("Kanal bulunamadı");
@@ -687,8 +754,13 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
           hoist: Boolean(a.hoist),
           mentionable: Boolean(a.mentionable),
         });
+        const pos = parseNonNegInt(a.position);
+        if (pos !== null && pos >= 1 && typeof role.setPosition === "function") {
+          const safePos = Math.max(1, Math.min(pos, Math.max(1, (botRole?.position ?? 2) - 1)));
+          await role.setPosition(safePos);
+        }
         if (a.key) refs.set(a.key, role.id);
-        results.push(`[OK] Rol: **@${role.name}**`);
+        results.push(`[OK] Rol: **@${role.name}**` + (pos !== null && pos >= 1 ? ` (sıra: ${Math.max(1, Math.min(pos, Math.max(1, (botRole?.position ?? 2) - 1)))})` : ""));
       } else if (a.type === "edit_role" && a.roleId) {
         const role = guild.roles.cache.get(resolveRoleId(a.roleId));
         if (!role) throw new Error("Rol bulunamadı");
@@ -699,8 +771,20 @@ async function executeActions(guild, botRole, actions, currentChannel = null) {
         if (c) patch.color = c;
         if (typeof a.hoist === "boolean") patch.hoist = a.hoist;
         if (typeof a.mentionable === "boolean") patch.mentionable = a.mentionable;
-        await role.edit(patch);
-        results.push(`[OK] Rol güncellendi: **@${role.name}**`);
+        const pos = parseNonNegInt(a.position);
+        const canSetPos = pos !== null && pos >= 1 && typeof role.setPosition === "function";
+        if (!Object.keys(patch).length && !canSetPos) {
+          throw new Error("Güncellenecek alan belirtilmedi");
+        }
+        if (Object.keys(patch).length > 0) {
+          await role.edit(patch);
+        }
+        let appliedPos = null;
+        if (canSetPos) {
+          appliedPos = Math.max(1, Math.min(pos, Math.max(1, (botRole?.position ?? 2) - 1)));
+          await role.setPosition(appliedPos);
+        }
+        results.push(`[OK] Rol güncellendi: **@${role.name}**` + (appliedPos !== null ? ` (sıra: ${appliedPos})` : ""));
       } else if (a.type === "delete_role" && a.roleId) {
         const role = guild.roles.cache.get(resolveRoleId(a.roleId));
         if (!role) throw new Error("Rol bulunamadı");
