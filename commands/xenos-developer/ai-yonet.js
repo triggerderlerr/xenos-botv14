@@ -465,7 +465,7 @@ Kesin Kurallar:
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const activeChannel = currentChannel ? { id: currentChannel.id, name: currentChannel.name } : null;
 
-  const ACTION_TYPES = [
+  const ALLOWED_ACTION_TYPES = new Set([
     "set_server_name",
     "set_setting",
     "set_ticket",
@@ -491,101 +491,7 @@ Kesin Kurallar:
     "react_message",
     "create_role_panel",
     "create_reaction_role",
-  ];
-
-  const RESPONSE_SCHEMA = {
-    type: "OBJECT",
-    properties: {
-      summary: { type: "STRING" },
-      replyEmbed: {
-        type: "OBJECT",
-        nullable: true,
-        properties: {
-          title: { type: "STRING", nullable: true },
-          description: { type: "STRING", nullable: true },
-          color: { type: "STRING", nullable: true },
-          fields: {
-            type: "ARRAY",
-            nullable: true,
-            items: {
-              type: "OBJECT",
-              properties: {
-                name: { type: "STRING" },
-                value: { type: "STRING" },
-                inline: { type: "BOOLEAN", nullable: true },
-              },
-              required: ["name", "value"],
-            },
-          },
-        },
-      },
-      actions: {
-        type: "ARRAY",
-        items: {
-          type: "OBJECT",
-          properties: {
-            type: { type: "STRING", enum: ACTION_TYPES },
-            key: { type: "STRING", nullable: true },
-            name: { type: "STRING", nullable: true },
-            value: { type: "STRING", nullable: true },
-            channelId: { type: "STRING", nullable: true },
-            channelType: { type: "STRING", enum: ["text", "voice", "announcement"], nullable: true },
-            parentId: { type: "STRING", nullable: true },
-            parentRef: { type: "STRING", nullable: true },
-            topic: { type: "STRING", nullable: true },
-            nsfw: { type: "BOOLEAN", nullable: true },
-            slowmode: { type: "INTEGER", nullable: true },
-            userLimit: { type: "INTEGER", nullable: true },
-            roleId: { type: "STRING", nullable: true },
-            categoryId: { type: "STRING", nullable: true },
-            targetId: { type: "STRING", nullable: true },
-            targetType: { type: "STRING", enum: ["user", "role"], nullable: true },
-            op: { type: "STRING", enum: ["add", "remove"], nullable: true },
-            allow: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
-            deny: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
-            color: { type: "STRING", nullable: true },
-            hoist: { type: "BOOLEAN", nullable: true },
-            mentionable: { type: "BOOLEAN", nullable: true },
-            title: { type: "STRING", nullable: true },
-            content: { type: "STRING", nullable: true },
-            description: { type: "STRING", nullable: true },
-            messageId: { type: "STRING", nullable: true },
-            emoji: { type: "STRING", nullable: true },
-            emojis: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
-            reactions: { type: "ARRAY", nullable: true, items: { type: "STRING" } },
-            mode: { type: "STRING", nullable: true },
-            single: { type: "BOOLEAN", nullable: true },
-            roles: {
-              type: "ARRAY",
-              nullable: true,
-              items: {
-                type: "OBJECT",
-                properties: {
-                  roleId: { type: "STRING" },
-                  label: { type: "STRING", nullable: true },
-                  emoji: { type: "STRING", nullable: true },
-                },
-                required: ["roleId"],
-              },
-            },
-            enabled: { type: "BOOLEAN", nullable: true },
-            epic: { type: "BOOLEAN", nullable: true },
-            steamFree: { type: "BOOLEAN", nullable: true },
-            gog: { type: "BOOLEAN", nullable: true },
-            gamepass: { type: "BOOLEAN", nullable: true },
-            steamDeals: { type: "BOOLEAN", nullable: true },
-            threshold: { type: "INTEGER", nullable: true },
-            windowSec: { type: "INTEGER", nullable: true },
-            action: { type: "STRING", enum: ["kick", "ban", "jail"], nullable: true },
-            minAccountDays: { type: "INTEGER", nullable: true },
-            logChannelId: { type: "STRING", nullable: true },
-          },
-          required: ["type"],
-        },
-      },
-    },
-    required: ["summary", "actions"],
-  };
+  ]);
 
   const payload = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -604,7 +510,7 @@ Kesin Kurallar:
       temperature: 0.3,
       maxOutputTokens: 2048,
       responseMimeType: "application/json",
-      responseSchema: RESPONSE_SCHEMA,
+      thinkingConfig: { thinkingLevel: "LOW" },
     },
   };
 
@@ -630,7 +536,9 @@ Kesin Kurallar:
     throw new Error("AI geçerli bir işlem planı üretemedi.");
   }
   parsed.summary = String(parsed.summary || "").trim().slice(0, 1200);
-  parsed.actions = parsed.actions.slice(0, MAX_ACTIONS);
+  parsed.actions = parsed.actions
+    .filter((a) => a && ALLOWED_ACTION_TYPES.has(a.type))
+    .slice(0, MAX_ACTIONS);
   return parsed;
 }
 
