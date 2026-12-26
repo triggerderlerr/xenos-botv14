@@ -301,7 +301,7 @@ function renderPanel(guild, panel) {
         { name: "Epic Games", value: fmtState(fgCfg.epic), inline: true },
         { name: "Steam Ücretsiz", value: fmtState(fgCfg.steamFree), inline: true },
         { name: "GOG.com", value: fmtState(fgCfg.gog), inline: true },
-        { name: "Steam %100", value: fmtState(fgCfg.steamDeals), inline: true }
+        { name: "İndirim", value: fmtState(fgCfg.steamDeals), inline: true }
       );
 
     const rows = [
@@ -310,7 +310,7 @@ function renderPanel(guild, panel) {
         toggleBtn("epic", "Epic", fgCfg.epic),
         toggleBtn("steamfree", "Steam", fgCfg.steamFree),
         toggleBtn("gog", "GOG", fgCfg.gog),
-        toggleBtn("steamdeals", "Steam %100", fgCfg.steamDeals)
+        toggleBtn("steamdeals", "İndirim", fgCfg.steamDeals)
       ),
       new ActionRowBuilder().addComponents(
         new ChannelSelectMenuBuilder()
