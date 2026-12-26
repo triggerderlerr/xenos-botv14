@@ -304,6 +304,16 @@ function renderPanel(guild, panel) {
 
     const rows = [
       new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("cfgp_nav_ucretsiz")
+          .setLabel("Ücretsiz Oyunlar")
+          .setStyle(ButtonStyle.Primary),
+        new ButtonBuilder()
+          .setCustomId("cfgp_nav_indirim")
+          .setLabel("İndirimler")
+          .setStyle(ButtonStyle.Secondary)
+      ),
+      new ActionRowBuilder().addComponents(
         toggleBtn("freegames", "Takip", fgCfg.enabled),
         toggleBtn("epic", "Epic", fgCfg.epic),
         toggleBtn("steamfree", "Steam", fgCfg.steamFree),
@@ -353,6 +363,16 @@ function renderPanel(guild, panel) {
       );
 
     const rows = [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId("cfgp_nav_ucretsiz")
+          .setLabel("Ücretsiz Oyunlar")
+          .setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId("cfgp_nav_indirim")
+          .setLabel("İndirimler")
+          .setStyle(ButtonStyle.Primary)
+      ),
       new ActionRowBuilder().addComponents(
         toggleBtn("steamdeals", "Takip", fgCfg.dealsEnabled),
         new ButtonBuilder()
@@ -496,6 +516,14 @@ function registerSettingsPanelHandler(client) {
       interaction.member.permissions.has(PermissionsBitField.Flags.Administrator);
 
     try {
+      // Switch between Ücretsiz Oyunlar and İndirimler inside /ucretsiz-oyun
+      if (interaction.isButton() && id === "cfgp_nav_ucretsiz") {
+        return interaction.update(renderPanel(guild, "ucretsiz"));
+      }
+      if (interaction.isButton() && id === "cfgp_nav_indirim") {
+        return interaction.update(renderPanel(guild, "indirim"));
+      }
+
       // Modal open for welcome card background URL
       if (interaction.isButton() && id === "cfgp_modal_bg") {
         const modal = new ModalBuilder()

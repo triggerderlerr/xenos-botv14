@@ -3,7 +3,7 @@ const settingsPanel = require("../../utils/helpers/settingsPanel");
 
 module.exports = {
   name: "ucretsiz-oyun",
-  description: "Epic Games ve Steam ücretsiz oyun takip panelini açar.",
+  description: "Ücretsiz oyun ve Steam indirim takip panelini açar.",
   type: 1,
 
   run: async (client, interaction) => {
