@@ -6,6 +6,8 @@ const EPIC_URL = "https://store-site-backend-static.ak.epicgames.com/freeGamesPr
 const STEAM_SPECIALS_URL = "https://store.steampowered.com/api/featuredcategories?cc=TR&l=turkish";
 const GAMERPOWER_STEAM_URL = "https://www.gamerpower.com/api/giveaways?platform=steam&type=game";
 const GAMERPOWER_GOG_URL = "https://www.gamerpower.com/api/giveaways?platform=gog&type=game";
+const GAMEPASS_RECENT_URL = "https://catalog.gamepass.com/sigls/v2?id=f13cf6b4-57e6-4459-89df-6aec18cf0538&language=tr-tr&market=TR";
+const DISPLAY_CATALOG_URL = "https://displaycatalog.mp.microsoft.com/v7.0/products";
 
 const HTTP_TIMEOUT_MS = 10000;
 const CHECK_INTERVAL_MS = 30 * 60 * 1000;
@@ -34,6 +36,7 @@ function getConfig(guildId) {
       epic: true,
       steamFree: true,
       gog: true,
+      gamepass: true,
       steamDeals: true,
       minDiscount: 50,
     };
@@ -45,6 +48,7 @@ function getConfig(guildId) {
     epic: cfg.epic !== false,
     steamFree: cfg.steamFree !== false,
     gog: cfg.gog !== false,
+    gamepass: cfg.gamepass !== false,
     steamDeals: cfg.steamDeals !== undefined ? cfg.steamDeals !== false : cfg.dealsEnabled !== false,
     minDiscount: Number.isFinite(cfg.minDiscount) ? Math.max(10, Math.min(95, Math.floor(cfg.minDiscount))) : 50,
   };
@@ -233,10 +237,61 @@ async function fetchSteamSpecials(minDiscount = 50) {
   return list;
 }
 
+async function fetchXboxGamePassRecent() {
+  const list = [];
+  try {
+    const res = await axios.get(GAMEPASS_RECENT_URL, {
+      timeout: HTTP_TIMEOUT_MS,
+      headers: { "User-Agent": "XenosBot/1.0" },
+    });
+    const rows = Array.isArray(res.data) ? res.data.slice(1, 9) : [];
+    const ids = rows.map((r) => r?.id).filter(Boolean);
+    if (!ids.length) return list;
+
+    const detailRes = await axios.get(DISPLAY_CATALOG_URL, {
+      timeout: HTTP_TIMEOUT_MS,
+      params: {
+        bigIds: ids.join(","),
+        market: "TR",
+        languages: "tr-TR,en-US",
+      },
+      headers: { "User-Agent": "XenosBot/1.0" },
+    });
+
+    const products = Array.isArray(detailRes.data?.Products) ? detailRes.data.Products : [];
+    for (const p of products) {
+      const lp = p?.LocalizedProperties?.[0];
+      const title = lp?.ProductTitle;
+      if (!p?.ProductId || !title) continue;
+
+      const images = Array.isArray(lp?.Images) ? lp.Images : [];
+      const img =
+        images.find((i) => i.ImagePurpose === "TitledHeroArt") ||
+        images.find((i) => i.ImagePurpose === "BrandedKeyArt") ||
+        images.find((i) => i.ImagePurpose === "Poster") ||
+        images[0];
+      const rawUri = img?.Uri || null;
+      const image = rawUri ? (rawUri.startsWith("//") ? `https:${rawUri}` : rawUri) : null;
+
+      list.push({
+        id: `gamepass:${p.ProductId}`,
+        source: "gamepass",
+        title,
+        url: `https://www.xbox.com/tr-TR/games/store/-/${p.ProductId}`,
+        image,
+      });
+    }
+  } catch (err) {
+    console.warn("[FREE GAMES] Xbox Game Pass API hatası:", err.message);
+  }
+  return list;
+}
+
 const STORE_LOGOS = {
   epic: "https://img.icons8.com/ios-filled/256/ffffff/epic-games.png",
   steam: "https://www.google.com/s2/favicons?sz=128&domain=store.steampowered.com",
   gog: "https://www.google.com/s2/favicons?sz=128&domain=www.gog.com",
+  xbox: "https://img.icons8.com/color/256/xbox.png",
 };
 
 function buildDealEmbed(item) {
@@ -271,6 +326,18 @@ function buildDealEmbed(item) {
       .setThumbnail(STORE_LOGOS.gog)
       .setDescription(lines.join("\n"))
       .setFooter({ text: "GOG.com" });
+  } else if (item.source === "gamepass") {
+    const lines = [
+      "Xbox Game Pass kütüphanesine yeni eklendi (abonelik gerekir).",
+      "",
+      `[Xbox Store'da aç](${item.url})`,
+    ];
+
+    embed
+      .setColor("#107C10")
+      .setThumbnail(STORE_LOGOS.xbox)
+      .setDescription(lines.join("\n"))
+      .setFooter({ text: "Xbox Game Pass" });
   } else if (item.source === "steam-free") {
     const lines = [];
     const pricePart = item.worth ? `~~${item.worth}~~ **Ücretsiz**` : "**Ücretsiz**";
@@ -302,13 +369,14 @@ function buildDealEmbed(item) {
 }
 
 async function fetchAllSources() {
-  const [epic, steamFree, gogFree, steamDealsAll] = await Promise.all([
+  const [epic, steamFree, gogFree, gamepass, steamDealsAll] = await Promise.all([
     fetchEpicFreeGames(),
     fetchSteamFreeGiveaways(),
     fetchGogFreeGiveaways(),
+    fetchXboxGamePassRecent(),
     fetchSteamSpecials(100),
   ]);
-  return { epic, steamFree, gogFree, steamDealsAll };
+  return { epic, steamFree, gogFree, gamepass, steamDealsAll };
 }
 
 function collectFreePending(cfg, seenSet, sources) {
@@ -325,6 +393,11 @@ function collectFreePending(cfg, seenSet, sources) {
   }
   if (cfg.gog && Array.isArray(sources.gogFree)) {
     for (const item of sources.gogFree) {
+      if (!seenSet.has(item.id)) pending.push(item);
+    }
+  }
+  if (cfg.gamepass && Array.isArray(sources.gamepass)) {
+    for (const item of sources.gamepass) {
       if (!seenSet.has(item.id)) pending.push(item);
     }
   }
@@ -441,6 +514,7 @@ module.exports = {
   fetchEpicFreeGames,
   fetchSteamFreeGiveaways,
   fetchGogFreeGiveaways,
+  fetchXboxGamePassRecent,
   fetchSteamSpecials,
   fetchAllSources,
   collectFreePending,
