@@ -28,29 +28,21 @@ module.exports = {
     },
     {
       name: "kanal",
-      description: "Yeni ücretsiz oyun ve indirimlerin otomatik atılacağı kanalı ayarlar.",
+      description: "Ücretsiz oyunların (Epic ve Steam) otomatik atılacağı kanalı ayarlar.",
       type: 1,
       options: [
         {
           name: "kanal",
-          description: "Bildirimlerin gönderileceği metin kanalı",
+          description: "Ücretsiz oyun bildirimlerinin gönderileceği metin kanalı",
           type: 7,
           required: true,
           channel_types: [0],
         },
         {
           name: "rol",
-          description: "Yeni fırsat gelince etiketlenecek rol (isteğe bağlı)",
+          description: "Ücretsiz oyun gelince etiketlenecek rol (isteğe bağlı)",
           type: 8,
           required: false,
-        },
-        {
-          name: "min-indirim",
-          description: "Steam indirim bildirimi için en düşük yüzde (10-95)",
-          type: 4,
-          required: false,
-          min_value: 10,
-          max_value: 95,
         },
         {
           name: "epic",
@@ -64,23 +56,58 @@ module.exports = {
           type: 5,
           required: false,
         },
+      ],
+    },
+    {
+      name: "indirim-kanal",
+      description: "Steam indirimlerinin otomatik atılacağı kanalı ayarlar.",
+      type: 1,
+      options: [
         {
-          name: "steam-indirim",
-          description: "Steam indirimlerini takip et",
-          type: 5,
+          name: "kanal",
+          description: "İndirim bildirimlerinin gönderileceği metin kanalı",
+          type: 7,
+          required: true,
+          channel_types: [0],
+        },
+        {
+          name: "rol",
+          description: "İndirim gelince etiketlenecek rol (isteğe bağlı)",
+          type: 8,
           required: false,
+        },
+        {
+          name: "min-indirim",
+          description: "Steam indirim bildirimi için en düşük yüzde (10-95)",
+          type: 4,
+          required: false,
+          min_value: 10,
+          max_value: 95,
         },
       ],
     },
     {
       name: "kontrol",
-      description: "Hemen şimdi kontrol edip yeni fırsatları ayarlı kanala atar.",
+      description: "Hemen şimdi kontrol edip yeni fırsatları ayarlı kanallara atar.",
       type: 1,
     },
     {
       name: "kapat",
-      description: "Otomatik ücretsiz oyun bildirimlerini kapatır.",
+      description: "Otomatik bildirimleri kapatır.",
       type: 1,
+      options: [
+        {
+          name: "kategori",
+          description: "Kapatılacak kategori",
+          type: 3,
+          required: false,
+          choices: [
+            { name: "Tümü", value: "tumu" },
+            { name: "Sadece ücretsiz oyunlar", value: "ucretsiz" },
+            { name: "Sadece indirimler", value: "indirim" },
+          ],
+        },
+      ],
     },
     {
       name: "durum",
@@ -134,14 +161,18 @@ module.exports = {
       const cfg = freeGames.getConfig(guildId);
       const embed = new EmbedBuilder()
         .setColor("#2B2D31")
-        .setTitle("Ücretsiz Oyun Takip Durumu")
+        .setTitle("Ücretsiz Oyun ve İndirim Takibi")
         .addFields(
-          { name: "Durum", value: cfg.enabled ? "Açık" : "Kapalı", inline: true },
-          { name: "Kanal", value: cfg.channelId ? `<#${cfg.channelId}>` : "Ayarlanmamış", inline: true },
-          { name: "Bildirim rolü", value: cfg.roleId ? `<@&${cfg.roleId}>` : "Yok", inline: true },
+          { name: "Ücretsiz Oyun", value: cfg.enabled ? "Açık" : "Kapalı", inline: true },
+          { name: "Ücretsiz Kanalı", value: cfg.channelId ? `<#${cfg.channelId}>` : "Ayarlanmamış", inline: true },
+          { name: "Ücretsiz Rolü", value: cfg.roleId ? `<@&${cfg.roleId}>` : "Yok", inline: true },
           { name: "Epic ücretsiz", value: cfg.epic ? "Açık" : "Kapalı", inline: true },
           { name: "Steam ücretsiz", value: cfg.steamFree ? "Açık" : "Kapalı", inline: true },
-          { name: "Steam indirim", value: cfg.steamDeals ? `Açık (en az %${cfg.minDiscount})` : "Kapalı", inline: true }
+          { name: "\u200b", value: "\u200b", inline: true },
+          { name: "İndirim Takibi", value: cfg.dealsEnabled ? "Açık" : "Kapalı", inline: true },
+          { name: "İndirim Kanalı", value: cfg.dealsChannelId ? `<#${cfg.dealsChannelId}>` : "Ayarlanmamış", inline: true },
+          { name: "İndirim Rolü", value: cfg.dealsRoleId ? `<@&${cfg.dealsRoleId}>` : "Yok", inline: true },
+          { name: "En düşük indirim", value: `%${cfg.minDiscount}`, inline: true }
         );
       return interaction.reply({ embeds: [embed], ephemeral: true });
     }
@@ -160,26 +191,43 @@ module.exports = {
       const prev = freeGames.getConfig(guildId);
       const channel = interaction.options.getChannel("kanal");
       const role = interaction.options.getRole("rol");
-      const minDiscount = interaction.options.getInteger("min-indirim");
       const epic = interaction.options.getBoolean("epic");
       const steamFree = interaction.options.getBoolean("steam-ucretsiz");
-      const steamDeals = interaction.options.getBoolean("steam-indirim");
 
-      const next = {
+      freeGames.saveConfig(guildId, {
+        ...prev,
         enabled: true,
         channelId: channel.id,
         roleId: role ? role.id : prev.roleId,
-        minDiscount: minDiscount ?? prev.minDiscount,
         epic: epic ?? prev.epic,
         steamFree: steamFree ?? prev.steamFree,
-        steamDeals: steamDeals ?? prev.steamDeals,
-      };
-      freeGames.saveConfig(guildId, next);
+      });
 
       return interaction.reply({
         content:
-          `Ücretsiz oyun ve indirim takibi <#${channel.id}> kanalında açıldı.\n` +
-          `Bot her 30 dakikada bir kontrol edip yeni fırsatları buraya atacak.\n` +
+          `Ücretsiz oyun takibi <#${channel.id}> kanalında açıldı.\n` +
+          `İndirimler için ayrı kanal ayarlamak istersen \`/ucretsiz-oyun indirim-kanal\` veya \`/kurulum\` kullanabilirsin.`,
+        ephemeral: true,
+      });
+    }
+
+    if (sub === "indirim-kanal") {
+      const prev = freeGames.getConfig(guildId);
+      const channel = interaction.options.getChannel("kanal");
+      const role = interaction.options.getRole("rol");
+      const minDiscount = interaction.options.getInteger("min-indirim");
+
+      freeGames.saveConfig(guildId, {
+        ...prev,
+        dealsEnabled: true,
+        dealsChannelId: channel.id,
+        dealsRoleId: role ? role.id : prev.dealsRoleId,
+        minDiscount: minDiscount ?? prev.minDiscount,
+      });
+
+      return interaction.reply({
+        content:
+          `Steam indirim takibi <#${channel.id}> kanalında açıldı (en az %${minDiscount ?? prev.minDiscount}).\n` +
           `Hemen denemek için \`/ucretsiz-oyun kontrol\` yazabilirsin.`,
         ephemeral: true,
       });
@@ -187,29 +235,39 @@ module.exports = {
 
     if (sub === "kapat") {
       const prev = freeGames.getConfig(guildId);
-      freeGames.saveConfig(guildId, { ...prev, enabled: false });
-      return interaction.reply({
-        content: "Otomatik ücretsiz oyun ve indirim bildirimleri kapatıldı.",
-        ephemeral: true,
-      });
+      const cat = interaction.options.getString("kategori") || "tumu";
+      if (cat === "ucretsiz") {
+        freeGames.saveConfig(guildId, { ...prev, enabled: false });
+        return interaction.reply({ content: "Ücretsiz oyun bildirimleri kapatıldı.", ephemeral: true });
+      }
+      if (cat === "indirim") {
+        freeGames.saveConfig(guildId, { ...prev, dealsEnabled: false });
+        return interaction.reply({ content: "İndirim bildirimleri kapatıldı.", ephemeral: true });
+      }
+      freeGames.saveConfig(guildId, { ...prev, enabled: false, dealsEnabled: false });
+      return interaction.reply({ content: "Ücretsiz oyun ve indirim bildirimlerinin tümü kapatıldı.", ephemeral: true });
     }
 
     // sub === "kontrol"
     const cfg = freeGames.getConfig(guildId);
-    if (!cfg.enabled || !cfg.channelId) {
+    const freeActive = Boolean(cfg.enabled && cfg.channelId);
+    const dealsActive = Boolean(cfg.dealsEnabled && cfg.dealsChannelId);
+    if (!freeActive && !dealsActive) {
       return interaction.reply({
-        content: "Otomatik bildirim kanalı ayarlanmamış. Önce `/ucretsiz-oyun kanal` ile bir kanal seç.",
+        content: "Hiçbir bildirim kanalı ayarlı değil. `/kurulum` panelinden veya `/ucretsiz-oyun kanal` / `indirim-kanal` ile ayarlayabilirsin.",
         ephemeral: true,
       });
     }
 
     await interaction.deferReply({ ephemeral: true });
     const sources = await freeGames.fetchAllSources();
-    const sent = await freeGames.broadcastToGuild(client, guildId, sources);
-    return interaction.editReply({
-      content: sent > 0
-        ? `<#${cfg.channelId}> kanalına ${sent} yeni oyun/indirim gönderildi.`
-        : "Şu an gönderilmemiş yeni fırsat yok.",
-    });
+    const { freeSent, dealsSent, total } = await freeGames.broadcastSplitToGuild(client, guildId, sources);
+    if (total === 0) {
+      return interaction.editReply({ content: "Şu an gönderilmemiş yeni fırsat yok." });
+    }
+    const parts = [];
+    if (freeActive) parts.push(`Ücretsiz (<#${cfg.channelId}>): ${freeSent}`);
+    if (dealsActive) parts.push(`İndirim (<#${cfg.dealsChannelId}>): ${dealsSent}`);
+    return interaction.editReply({ content: `Gönderilen yeni bildirimler:\n${parts.join("\n")}` });
   },
 };
