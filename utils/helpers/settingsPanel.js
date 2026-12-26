@@ -301,7 +301,7 @@ function renderPanel(guild, panel) {
         { name: "Epic Games", value: fmtState(fgCfg.epic), inline: true },
         { name: "Steam Ücretsiz", value: fmtState(fgCfg.steamFree), inline: true },
         { name: "GOG.com", value: fmtState(fgCfg.gog), inline: true },
-        { name: "Steam İndirim", value: fgCfg.steamDeals ? `Açık (en az %${fgCfg.minDiscount})` : "Kapalı", inline: true }
+        { name: "Steam %100", value: fmtState(fgCfg.steamDeals), inline: true }
       );
 
     const rows = [
@@ -310,7 +310,7 @@ function renderPanel(guild, panel) {
         toggleBtn("epic", "Epic", fgCfg.epic),
         toggleBtn("steamfree", "Steam", fgCfg.steamFree),
         toggleBtn("gog", "GOG", fgCfg.gog),
-        toggleBtn("steamdeals", "İndirim", fgCfg.steamDeals)
+        toggleBtn("steamdeals", "Steam %100", fgCfg.steamDeals)
       ),
       new ActionRowBuilder().addComponents(
         new ChannelSelectMenuBuilder()
@@ -324,10 +324,6 @@ function renderPanel(guild, panel) {
           .setPlaceholder("Bildirim rolünü seç")
       ),
       new ActionRowBuilder().addComponents(
-        new ButtonBuilder()
-          .setCustomId("cfgp_btn_mindisc")
-          .setLabel(`Min: %${fgCfg.minDiscount}`)
-          .setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
           .setCustomId("cfgp_btn_freecheck_free")
           .setLabel("Kontrol Et")
@@ -718,15 +714,6 @@ function registerSettingsPanelHandler(client) {
       }
 
       // Free games & Deals buttons (shared channel & role)
-      if (interaction.isButton() && id === "cfgp_btn_mindisc") {
-        const steps = [30, 50, 60, 70, 80, 90];
-        const cur = freeGames.getConfig(guildId);
-        const idx = steps.indexOf(cur.minDiscount);
-        const nextVal = steps[(idx + 1) % steps.length];
-        freeGames.saveConfig(guildId, { ...cur, minDiscount: nextVal });
-        return interaction.update(renderPanel(guild, "ucretsiz"));
-      }
-
       if (interaction.isButton() && id === "cfgp_btn_freerolereset") {
         const cur = freeGames.getConfig(guildId);
         freeGames.saveConfig(guildId, { ...cur, roleId: null });
@@ -743,7 +730,7 @@ function registerSettingsPanelHandler(client) {
         const sent = await freeGames.broadcastToGuild(client, guildId, sources);
         return interaction.editReply({
           content: sent > 0
-            ? `<#${cur.channelId}> kanalına ${sent} yeni oyun/indirim gönderildi.`
+            ? `<#${cur.channelId}> kanalına ${sent} yeni ücretsiz oyun gönderildi.`
             : "Şu an gönderilmemiş yeni fırsat yok.",
         });
       }
@@ -755,7 +742,7 @@ function registerSettingsPanelHandler(client) {
           cur.epic ? freeGames.fetchEpicFreeGames() : Promise.resolve({ current: [], upcoming: [] }),
           cur.steamFree ? freeGames.fetchSteamFreeGiveaways() : Promise.resolve([]),
           cur.gog ? freeGames.fetchGogFreeGiveaways() : Promise.resolve([]),
-          cur.steamDeals ? freeGames.fetchSteamSpecials(cur.minDiscount) : Promise.resolve([]),
+          cur.steamDeals ? freeGames.fetchSteamSpecials(100) : Promise.resolve([]),
         ]);
         const items = [
           ...epicData.current.slice(0, 2),
