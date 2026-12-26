@@ -1,5 +1,6 @@
 const { PermissionsBitField } = require("discord.js");
 const db = require("../../utils/database/kv");
+const statsChannels = require("../../utils/helpers/statsChannels");
 
 module.exports = {
   name: "stats-ayarla",
@@ -75,9 +76,7 @@ module.exports = {
 
     db.set(`statsdurum_${guildId}`, "açık");
 
-    if (chToplam) chToplam.setName(`💜 Toplam ${guild.memberCount}`).catch(() => {});
-    if (chUye) chUye.setName(`💜 Üye ${guild.members.cache.filter((m) => m.user && !m.user.bot).size}`).catch(() => {});
-    if (chBot) chBot.setName(`🤖 Bot - ${guild.members.cache.filter((m) => m.user && m.user.bot).size}`).catch(() => {});
+    statsChannels.updateGuildStatsChannels(guild, { force: true });
 
     const active = [
       chToplam ? `<#${chToplam.id}>` : null,

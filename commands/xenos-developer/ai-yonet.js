@@ -17,6 +17,7 @@ const inviteTracker = require("../../utils/helpers/inviteTracker");
 const wordGame = require("../../utils/helpers/wordGame");
 const rolePanel = require("../../utils/helpers/rolePanel");
 const reactionRoles = require("../../utils/helpers/reactionRoles");
+const statsChannels = require("../../utils/helpers/statsChannels");
 
 const BOT_SETTINGS = {
   // Aç/Kapat ayarları
@@ -260,6 +261,9 @@ function applyBotSetting(guild, refs, key, value) {
     if (enabled) db.set(dbKey, meta.on);
     else if (meta.off === null) db.delete(dbKey);
     else db.set(dbKey, meta.off);
+    if (key === "statsDurum" && enabled) {
+      statsChannels.updateGuildStatsChannels(guild, { force: true });
+    }
     return `[OK] ${meta.label}: **${enabled ? "Açık" : "Kapalı"}**`;
   }
 
@@ -275,6 +279,9 @@ function applyBotSetting(guild, refs, key, value) {
     if (!ch) throw new Error(`Kanal bulunamadı (${value})`);
     if (ch.type === ChannelType.GuildCategory) throw new Error(`Kategori kanalı seçilemez (${ch.name})`);
     db.set(dbKey, ch.id);
+    if (["statKanal1", "statKanal2", "statKanal3"].includes(key) && db.get(`statsdurum_${guild.id}`) === "açık") {
+      statsChannels.updateGuildStatsChannels(guild, { force: true });
+    }
     return `[OK] ${meta.label}: **#${ch.name}**`;
   }
 
@@ -298,35 +305,41 @@ function applyBotSetting(guild, refs, key, value) {
 
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_ACTIONS = 20;
-const MAX_HISTORY_TURNS = 12; // son 6 kullanıcı + 6 asistan mesajı
-const HISTORY_TTL_MS = 15 * 60 * 1000;
-const conversations = new Map();
+const MAX_POOL_ENTRIES = 8; // aktif oturum içindeki son 8 soru-cevap turu
 
-function getHistory(key) {
-  const entry = conversations.get(key);
-  if (!entry || Date.now() - entry.updatedAt > HISTORY_TTL_MS) {
-    conversations.delete(key);
-    return [];
+function pushSessionPool(session, userText, assistantText) {
+  if (!session || !Array.isArray(session.history)) return;
+  session.history.push({
+    user: String(userText || "").trim().slice(0, 600),
+    assistant: String(assistantText || "Tamam.").trim().slice(0, 2200),
+  });
+  if (session.history.length > MAX_POOL_ENTRIES) {
+    session.history.splice(0, session.history.length - MAX_POOL_ENTRIES);
   }
-  return entry.turns;
 }
 
-function pushHistory(key, userText, modelSummary) {
-  const now = Date.now();
-  const turns = getHistory(key).slice();
-  turns.push(
-    { role: "user", parts: [{ text: String(userText).slice(0, 600) }] },
-    { role: "model", parts: [{ text: String(modelSummary || "Tamam.").slice(0, 1800) }] }
-  );
-  conversations.set(key, {
-    turns: turns.slice(-MAX_HISTORY_TURNS),
-    updatedAt: now,
-  });
-  if (conversations.size > 200) {
-    for (const [k, v] of conversations) {
-      if (now - v.updatedAt > HISTORY_TTL_MS) conversations.delete(k);
-    }
+function formatSessionPool(history) {
+  if (!Array.isArray(history) || history.length === 0) {
+    return "Bu oturumun ilk mesajı (önceki bağlam yok).";
   }
+  return history
+    .map((entry, idx) => {
+      if (entry && typeof entry.user === "string") {
+        return `[Tur ${idx + 1}] Kullanıcı: ${entry.user}\n[Tur ${idx + 1}] Asistan: ${entry.assistant || ""}`;
+      }
+      const role = entry?.role === "model" ? "Asistan" : "Kullanıcı";
+      const text = entry?.parts?.[0]?.text || "";
+      return `[${role}]: ${text}`;
+    })
+    .join("\n\n");
+}
+
+function formatActionPlanHistory(plan, previewLines, statusNote) {
+  const parts = [];
+  if (plan?.summary) parts.push(String(plan.summary).trim());
+  if (previewLines) parts.push(String(previewLines).trim());
+  if (statusNote) parts.push(`Durum: ${statusNote}`);
+  return parts.join("\n").trim();
 }
 
 const ALLOWED_PERMS = new Set([
@@ -581,7 +594,7 @@ Ayar anahtarları (set_setting): ${settingKeys}.
 
 <reasoning_protocol>
 Her yanıtta "thought" alanını önce doldur (en fazla 3-4 kısa cümle) ve sırayla şu 4 kontrolü yap:
-1. Niyet ve mod: Kullanıcı bilgi, liste, inceleme veya öneri planı mı istiyor ("actions": [] ve "replyEmbed"), yoksa doğrudan değişiklik, kalıcı kanal mesajı veya önceki planın uygulanmasını mı istiyor ("actions": [...])?
+1. Oturum havuzu ve niyet: Önce <session_pool> alanına bak (yalnızca bu aktif sohbet oturumunun geçmişidir). Kullanıcı "emojileri circle olsun", "ikincisini çıkar", "bunu başka kanala al", "tamam uygula" gibi kısa bir düzeltme veya devam mesajı yazdıysa bunu her zaman <session_pool> içindeki son plana veya konuya uygula. Örneğin bir önceki turda kanal oluşturma planı iptal edildiyse ve kullanıcı "emojileri circle olsun" dediyse, sunucu özel emojilerini değil o plandaki kanal başı Unicode emojilerini daire emojileriyle (🟢, ⚪, 🟣, 🔘 gibi) güncelleyip planı yeniden sun. Ardından modu seç: bilgi/liste/öneri planı ise "actions": [] ve "replyEmbed"; doğrudan işlem veya plan düzeltip uygulama ise "actions": [...].
 2. Bütüncül sunucu taraması: Yalnızca sorulan kategoriye bakma. KanalAgaci içindeki tüm kategorileri ve kategorisiz kanalları, Roller'i, Emojiler'i ve BotAyarlari'nı tara. Önermeyi düşündüğün işlevde bir kanal, rol veya sistem sunucunun başka bir yerinde (farklı kategoride, başında emoji veya ayraçla, ya da İngilizce/Türkçe eş anlamlı adla: reviews/customer-reviews/yorumlar/vouches, faq/sss, status/durum, ticket/destek, rules/kurallar, announcements/duyuru gibi) zaten var mı? Varsa kesinlikle yeni kanal olarak önerme; mevcut olduğunu ve hangi kategoride durduğunu belirt.
 3. Adlandırma ve bağlam uyumu: Sunucunun mevcut kanal ve rol isimlendirme düzeni ne (örneğin "emoji | isim", düz kebab-case, İngilizce veya Türkçe)? Önerilerde ve oluşturulan öğelerde sunucunun kendi stilini ve dilini koru; sunucuda yoksa kendi kafandan süs emojisi veya ayraç uydurma.
 4. Doğrulama: Kullandığın tüm ID ve key referansları <server_state> içinde gerçekten mevcut mu? BotAyarlari içinde "exists": false olanlar silinmiştir, başka kanalla veya rolle eşleştirme. "burada", "buraya", "bu kanalda" her zaman AktifKanal.id demektir.
@@ -659,15 +672,15 @@ Durum: Info kategorisinde "⭐ | vouches" ve "❓ | faq", Shop kategorisinde "�
     "create_reaction_role",
   ]);
 
+  const sessionPoolText = formatSessionPool(history);
   const payload = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
     contents: [
-      ...history,
       {
         role: "user",
         parts: [
           {
-            text: `<server_state>\nSunucu: ${guild.name} (${guild.id})\nAktifKanal: ${JSON.stringify(activeChannel)}\nBotAyarlari: ${JSON.stringify(botSettings)}\nKanalAgaci: ${JSON.stringify(channelTree)}\nRoller: ${JSON.stringify(roles)}\nEmojiler: ${JSON.stringify(emojis)}\n</server_state>\n\n<user_request>\n${safePrompt}\n</user_request>`,
+            text: `<server_state>\nSunucu: ${guild.name} (${guild.id})\nAktifKanal: ${JSON.stringify(activeChannel)}\nBotAyarlari: ${JSON.stringify(botSettings)}\nKanalAgaci: ${JSON.stringify(channelTree)}\nRoller: ${JSON.stringify(roles)}\nEmojiler: ${JSON.stringify(emojis)}\n</server_state>\n\n<session_pool>\n${sessionPoolText}\n</session_pool>\n\n<user_request>\n${safePrompt}\n</user_request>`,
           },
         ],
       },
@@ -1163,12 +1176,16 @@ function createSession() {
     reason: null,
     inCollector: false,
     pendingPlanMsg: null,
+    history: [],
     abortController: new AbortController(),
     collectors: new Set(),
     cancel(reason = "cancelled") {
       if (this.cancelled) return;
       this.cancelled = true;
       this.reason = reason;
+      if (reason === "user_exit" || reason === "slash_exit" || reason === "finally" || reason === "superseded") {
+        this.history = [];
+      }
       try {
         this.abortController.abort();
       } catch {}
@@ -1182,7 +1199,7 @@ function createSession() {
   };
 }
 
-function awaitNextMessage(channel, ownerId, convKey, session) {
+function awaitNextMessage(channel, ownerId, session) {
   if (session.cancelled) return Promise.resolve(null);
   return new Promise((resolve) => {
     session.inCollector = true;
@@ -1196,12 +1213,17 @@ function awaitNextMessage(channel, ownerId, convKey, session) {
     collector.on("end", async (collected) => {
       session.collectors.delete(collector);
       session.inCollector = false;
-      if (session.cancelled || !collected.size) {
+      if (session.cancelled) {
+        return resolve(null);
+      }
+      if (!collected.size) {
+        session.history = [];
+        await channel.send("Süre dolduğu için AI sohbeti kapatıldı.").catch(() => {});
         return resolve(null);
       }
       const text = collected.first().content.trim();
       if (isExitCommand(text) || isCancelWord(text)) {
-        conversations.delete(convKey);
+        session.history = [];
         await channel.send("Sohbet sonlandırıldı.").catch(() => {});
         return resolve(null);
       }
@@ -1340,7 +1362,6 @@ module.exports = {
     }
 
     const channel = interaction.channel;
-    const convKey = `${interaction.guild.id}_${interaction.user.id}`;
     let prompt = interaction.options.getString("istek").trim();
 
     if (isExitCommand(prompt) || isCancelWord(prompt)) {
@@ -1350,7 +1371,6 @@ module.exports = {
         prev.cancel("slash_exit");
         activeSessions.delete(channel.id);
       }
-      conversations.delete(convKey);
       return interaction.reply({ content: "Sohbet sonlandırıldı." }).catch(() => {});
     }
 
@@ -1370,7 +1390,6 @@ module.exports = {
       if (m.channelId !== channel.id || m.author.id !== ownerId || m.author.bot) return;
       if (!isExitCommand(m.content)) return;
       session.cancel("user_exit");
-      conversations.delete(convKey);
       session.pendingPlanMsg?.edit({ components: [] }).catch(() => {});
       channel.send("Sohbet sonlandırıldı.").catch(() => {});
     };
@@ -1399,14 +1418,14 @@ module.exports = {
 
         let plan;
         try {
-          plan = await askGemini(interaction.guild, prompt, getHistory(convKey), channel, session.abortController.signal);
+          plan = await askGemini(interaction.guild, prompt, session.history, channel, session.abortController.signal);
         } catch (err) {
           if (session.cancelled) break;
           console.error("[ai-yonet]", err?.response?.data || err.message);
           const errText = `AI yanıt veremedi: ${err?.response?.data?.error?.message || err.message}`.slice(0, 1950);
           if (thinking) await thinking.edit(errText).catch(() => {});
           else await channel.send(errText).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          prompt = await awaitNextMessage(channel, ownerId, session);
           continue;
         }
         if (session.cancelled) break;
@@ -1415,8 +1434,7 @@ module.exports = {
         if (!plan.actions.length) {
           const replyEmbed = buildReplyEmbed(plan.replyEmbed);
           const replyText = (plan.summary || (!replyEmbed ? "Nasıl yardımcı olayım?" : "")).slice(0, 1950);
-          const histText = formatPlanHistory(plan, replyText);
-          pushHistory(convKey, prompt, histText);
+          pushSessionPool(session, prompt, formatPlanHistory(plan, replyText));
           const payload = {
             content: replyText || null,
             embeds: replyEmbed ? [replyEmbed] : [],
@@ -1424,7 +1442,7 @@ module.exports = {
           };
           if (thinking) await thinking.edit(payload).catch(() => {});
           else await channel.send(payload).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          prompt = await awaitNextMessage(channel, ownerId, session);
           continue;
         }
 
@@ -1451,30 +1469,46 @@ module.exports = {
           break;
         }
         if (decision.kind === "timeout") {
-          pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Süre doldu, uygulanmadı.)`);
+          pushSessionPool(session, prompt, formatActionPlanHistory(plan, previewLines, "Onay süresi doldu, henüz uygulanmadı."));
           await planMsg.edit({ content: "Onay süresi doldu, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          prompt = await awaitNextMessage(channel, ownerId, session);
           continue;
         }
         if (decision.kind === "cancel_btn") {
-          pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Kullanıcı iptal etti, uygulanmadı.)`);
+          pushSessionPool(
+            session,
+            prompt,
+            formatActionPlanHistory(
+              plan,
+              previewLines,
+              "Kullanıcı bu planı iptal etti, henüz uygulanmadı; düzeltme isterse bu adımları güncelleyerek yeniden öner."
+            )
+          );
           await decision.btn.update({ content: "İptal edildi, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          prompt = await awaitNextMessage(channel, ownerId, session);
           continue;
         }
         if (decision.kind === "cancel_chat") {
-          pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Kullanıcı iptal etti, uygulanmadı.)`);
+          pushSessionPool(
+            session,
+            prompt,
+            formatActionPlanHistory(
+              plan,
+              previewLines,
+              "Kullanıcı bu planı iptal etti, henüz uygulanmadı; düzeltme isterse bu adımları güncelleyerek yeniden öner."
+            )
+          );
           await planMsg.edit({ content: "İptal edildi, değişiklik yapılmadı.", embeds: [], components: [] }).catch(() => {});
-          prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+          prompt = await awaitNextMessage(channel, ownerId, session);
           continue;
         }
         if (decision.kind === "exit_chat") {
-          conversations.delete(convKey);
+          session.history = [];
           await planMsg.edit({ content: "Plan iptal edildi, sohbet sonlandırıldı.", embeds: [], components: [] }).catch(() => {});
           break;
         }
         if (decision.kind === "new_prompt") {
-          pushHistory(convKey, prompt, `${plan.summary || "Plan"} (Plan yeni mesajla geçersiz kılındı, uygulanmadı.)`);
+          pushSessionPool(session, prompt, formatActionPlanHistory(plan, previewLines, "Kullanıcı onaylamadan yeni mesaj yazdı, henüz uygulanmadı."));
           await planMsg.edit({ content: "Önceki plan iptal edildi.", embeds: [], components: [] }).catch(() => {});
           prompt = decision.text;
           continue;
@@ -1484,7 +1518,7 @@ module.exports = {
 
         const botMember = await withTimeout(interaction.guild.members.fetch(client.user.id), 5000).catch(() => interaction.guild.members.me);
         const { ok, fail, results } = await executeActions(interaction.guild, botMember?.roles?.highest, plan.actions, channel, session);
-        pushHistory(convKey, prompt, `Uygulandı (${ok} başarılı, ${fail} hata): ${results.join(" | ").slice(0, 400)}`);
+        pushSessionPool(session, prompt, formatActionPlanHistory(plan, results.join("\n").slice(0, 1200), `Uygulandı (${ok} başarılı, ${fail} hata).`));
 
         const resultEmbed = new EmbedBuilder()
           .setColor(fail ? "#f59e0b" : "#22c55e")
@@ -1493,7 +1527,7 @@ module.exports = {
 
         await planMsg.edit({ content: null, embeds: [resultEmbed], components: [] }).catch(() => {});
         if (session.cancelled) break;
-        prompt = await awaitNextMessage(channel, ownerId, convKey, session);
+        prompt = await awaitNextMessage(channel, ownerId, session);
       }
     } finally {
       client.removeListener("messageCreate", onBgMessage);
@@ -1514,5 +1548,9 @@ module.exports = {
     isExitCommand,
     isCancelWord,
     formatActionError,
+    createSession,
+    pushSessionPool,
+    formatSessionPool,
+    formatActionPlanHistory,
   },
 };
