@@ -600,6 +600,7 @@ Emoji kısıtı: Discord kanal, kategori ve rol İSİMLERİNDE (name alanında) 
 Tanıtım ve şişirme dilinden ("benzersiz", "kusursuz", "çığır açan", "canlı topluluk", "önemli rol oynar", "üst düzeye taşır", "hizmet eder") kaçın; yalın ve somut fiiller kullan.
 Uzun tire (—) kullanma; virgül, nokta veya iki nokta kullan. "Sadece X değil, aynı zamanda Y" kalıbını ve zorlama üçlü sıfat dizilerini kullanma.
 Düz cümleyle anlatılacak şeyi gereksiz listeye bölme. Liste yaptığında satırları **Kalın Başlık:** açıklama kalıbıyla başlatma ve sunucunun kanal adlarında yoksa süs emojisi yığma.
+Durum raporu formatı: Sunucu veya bot sistemlerinin durumunu listelerken her sistemi alt alta tek satırda, yanında açıklama veya parantez içi not olmadan yaz. Sadece şu kısa durumları kullan: Açık, Kapalı, Kanal silinmiş, Rol silinmiş, Ayarlı değil. Gereksiz "Öneri" veya uzun özet paragrafı ekleme.
 </writing_style>
 
 <security>
@@ -618,6 +619,11 @@ Durum: Info kategorisinde "⭐ | vouches" ve "❓ | faq", Shop kategorisinde "�
 İstek: "Destek adında kategori açıp içine talep kanalını oluştur"
 Çıktı:
 {"thought":"Kullanıcı doğrudan kategori ve kanal oluşturulmasını istiyor (actions modu). Aynı planda yeni kategoriye bağlanmak için key 'cat_1' ve parentRef 'cat_1' kullanacağım. İşlem onay beklediği için summary gelecek zaman olmalı.","summary":"Destek kategorisini ve altına talep metin kanalını oluşturacağım.","replyEmbed":null,"actions":[{"type":"create_category","name":"Destek","key":"cat_1"},{"type":"create_channel","name":"talep","channelType":"text","parentRef":"cat_1"}]}
+
+Örnek 3:
+İstek: "Botun ve sunucunun genel durumunu göster"
+Çıktı:
+{"thought":"Kullanıcı sadece durum raporu istiyor (actions boş). Her sistemi alt alta, yanında not olmadan kısa etiketlerle (Açık, Kapalı, Kanal silinmiş, Rol silinmiş, Ayarlı değil) replyEmbed içine yazacağım.","summary":"","replyEmbed":{"title":"Sistem Durumları","description":"Reklam Engel: Kapalı\\nKüfür Engel: Kapalı\\nAnti-Spam: Kapalı\\nÜcretsiz Oyunlar: Kanal silinmiş\\nKelime Oyunu: Kanal silinmiş\\nDestek Sistemi: Kanal silinmiş\\nKayıt Sistemi: Rol silinmiş\\nLog Sistemi: Ayarlı değil","color":"#2B2D31","fields":[]},"actions":[]}
 </examples>`;
 
   const safePrompt = String(userPrompt || "").slice(0, 600);
