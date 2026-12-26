@@ -188,6 +188,7 @@ async function runCreate(client, interaction) {
       },
       roles: [],
       channels: [],
+      memberRoles: {},
     };
 
     const fetchedRoles = await guild.roles.fetch();
@@ -207,8 +208,20 @@ async function runCreate(client, interaction) {
       });
     }
 
+    const fetchedMembers = await guild.members.fetch().catch(() => guild.members.cache);
+    const savedRoleIds = new Set(backupData.roles.map((r) => r.id));
+    let memberRoleCount = 0;
+    for (const member of fetchedMembers.values()) {
+      if (!member || member.user?.bot) continue;
+      const mRoles = [...member.roles.cache.keys()].filter((id) => savedRoleIds.has(id));
+      if (mRoles.length > 0) {
+        backupData.memberRoles[member.id] = mRoles;
+        memberRoleCount++;
+      }
+    }
+
     await progressMessage
-      .edit({ embeds: [makeEmbed("Yedekleme Devam Ediyor", `Tamamlandı (${backupData.roles.length})`, "Bekliyor")] })
+      .edit({ embeds: [makeEmbed("Yedekleme Devam Ediyor", `Tamamlandı (${backupData.roles.length} rol, ${memberRoleCount} üye)`, "Bekliyor")] })
       .catch(() => {});
 
     const fetchedChannels = await guild.channels.fetch();
@@ -285,7 +298,10 @@ async function runCreate(client, interaction) {
     const backupId = `${Date.now()}`;
     saveBackup(interaction.user.id, backupId, backupData);
 
-    const extra = [{ name: "Yedek ID", value: `\`${backupId}\``, inline: false }];
+    const extra = [
+      { name: "Yedek ID", value: `\`${backupId}\``, inline: false },
+      { name: "Üye Rol Kaydı", value: `${memberRoleCount} üye`, inline: true },
+    ];
     if (messageLimit > 0) {
       extra.push({ name: "Mesajlar", value: `${totalMessages} mesaj`, inline: true });
     }
@@ -328,6 +344,10 @@ function runInfo(interaction) {
   const totalMessages = Array.isArray(backupData.channels)
     ? backupData.channels.reduce((sum, ch) => sum + (Array.isArray(ch?.messages) ? ch.messages.length : 0), 0)
     : 0;
+  const memberRoleCount =
+    backupData.memberRoles && typeof backupData.memberRoles === "object"
+      ? Object.keys(backupData.memberRoles).length
+      : 0;
 
   const embed = new EmbedBuilder()
     .setColor("#2B2D31")
@@ -338,6 +358,7 @@ function runInfo(interaction) {
       { name: "Oluşturulma", value: createdTs, inline: true },
       { name: "Doğrulama Seviyesi", value: backupData.server.verificationLevel != null ? String(backupData.server.verificationLevel) : "Bilinmiyor", inline: true },
       { name: "Rol Sayısı", value: String(Array.isArray(backupData.roles) ? backupData.roles.length : 0), inline: true },
+      { name: "Üye Rol Kaydı", value: `${memberRoleCount} üye`, inline: true },
       { name: "Kanal Sayısı", value: String(Array.isArray(backupData.channels) ? backupData.channels.length : 0), inline: true },
       { name: "Mesaj Sayısı", value: String(totalMessages), inline: true }
     );
@@ -527,6 +548,43 @@ async function runLoad(client, interaction) {
       }
     }
 
+    summary.membersRestored = 0;
+    summary.membersMissing = 0;
+    if (backupData.memberRoles && typeof backupData.memberRoles === "object") {
+      const roleNameByOldId = {};
+      for (const r of roleList) {
+        if (r.id && r.name) roleNameByOldId[r.id] = r.name;
+      }
+      const currentMembers = await guild.members.fetch().catch(() => guild.members.cache);
+      const freshRoles = await guild.roles.fetch().catch(() => guild.roles.cache);
+
+      for (const [memberId, savedIds] of Object.entries(backupData.memberRoles)) {
+        if (!Array.isArray(savedIds) || savedIds.length === 0) continue;
+        const member = currentMembers.get(memberId);
+        if (!member || member.user?.bot) {
+          summary.membersMissing++;
+          continue;
+        }
+
+        const toAdd = [];
+        for (const oldId of savedIds) {
+          const newId = createdRolesById[oldId] || (roleNameByOldId[oldId] ? createdRolesByName[roleNameByOldId[oldId]] : null);
+          if (!newId) continue;
+          const role = freshRoles.get(newId);
+          if (!role || role.id === guild.id || role.managed || role.position >= botRole.position) continue;
+          if (!member.roles.cache.has(role.id)) toAdd.push(role.id);
+        }
+
+        if (toAdd.length > 0) {
+          const updated = await member.roles.add(toAdd, "Backup restore").then(() => true).catch((err) => {
+            console.warn(`[backup yukle] Üye rolleri verilemedi (${memberId}):`, err.message);
+            return false;
+          });
+          if (updated) summary.membersRestored++;
+        }
+      }
+    }
+
     const validChannels = Array.isArray(backupData.channels) ? backupData.channels.filter((c) => c && c.name && c.type != null) : [];
     const maxBitrate = guild.maximumBitrate || 96000;
 
@@ -636,6 +694,7 @@ async function runLoad(client, interaction) {
     const msg =
       `Yedek yüklendi. Yedek ID: \`${backupId}\`\n` +
       `Roller: ${summary.rolesCreated} oluşturuldu` + (summary.rolesFailed ? ` (${summary.rolesFailed} atlandı)` : "") + `\n` +
+      `Üye rolleri: ${summary.membersRestored} üyeye geri verildi` + (summary.membersMissing ? ` (${summary.membersMissing} üye sunucuda yok/atlandı)` : "") + `\n` +
       `Kanallar: ${summary.channelsCreated} oluşturuldu` + (summary.channelsFailed ? ` (${summary.channelsFailed} atlandı)` : "") +
       (summary.messagesRestored ? `\nMesajlar: ${summary.messagesRestored} mesaj geri yüklendi` : "");
 
