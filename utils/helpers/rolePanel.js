@@ -65,12 +65,12 @@ function buildPanelPayload(guild, panel) {
           components.push(currentRow);
           currentRow = new ActionRowBuilder();
         }
-        currentRow.addComponents(
-          new ButtonBuilder()
-            .setCustomId(`rpanel_btn_${item.roleId}`)
-            .setLabel(label)
-            .setStyle(ButtonStyle.Secondary)
-        );
+        const btn = new ButtonBuilder()
+          .setCustomId(`rpanel_btn_${item.roleId}`)
+          .setLabel(label)
+          .setStyle(ButtonStyle.Secondary);
+        if (item.emoji) btn.setEmoji(item.emoji);
+        currentRow.addComponents(btn);
       }
       if (currentRow.components.length > 0) components.push(currentRow);
     } else {
@@ -83,10 +83,12 @@ function buildPanelPayload(guild, panel) {
         .addOptions(
           slice.map((item) => {
             const role = guild.roles.cache.get(item.roleId);
-            return {
+            const opt = {
               label: String(item.label || role?.name || "Rol").slice(0, 100),
               value: item.roleId,
             };
+            if (item.emoji) opt.emoji = item.emoji;
+            return opt;
           })
         );
       components.push(new ActionRowBuilder().addComponents(menu));

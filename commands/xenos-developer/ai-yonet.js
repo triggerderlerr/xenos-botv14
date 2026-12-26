@@ -408,7 +408,7 @@ Desteklenen action nesneleri:
 - { "type": "set_channel_permission", "channelId": "id_veya_ref", "targetId": "role_id_veya_everyone_veya_role_key", "allow": ["ViewChannel","SendMessages"], "deny": ["SendMessages"] }
 - { "type": "send_message", "channelId": "id_veya_ref", "title": "opsiyonel başlık", "content": "mesaj metni", "color": "opsiyonel_hex", "reactions": ["opsiyonel_emoji_veya_ozel_emoji_kodu"] }
 - { "type": "react_message", "channelId": "id", "messageId": "id", "emojis": ["emoji_veya_ozel_emoji_kodu"] }
-- { "type": "create_role_panel", "channelId": "id_veya_ref", "title": "Rol Seçimi", "description": "opsiyonel açıklama", "mode": "buttons|menu", "single": false, "roles": [{ "roleId": "id_veya_ref", "label": "opsiyonel etiket" }] }
+- { "type": "create_role_panel", "channelId": "id_veya_ref", "title": "Rol Seçimi", "description": "opsiyonel açıklama", "mode": "buttons|menu", "single": false, "roles": [{ "roleId": "id_veya_ref", "label": "opsiyonel etiket", "emoji": "opsiyonel emoji" }] }
 
 Ayar anahtarları (set_setting): ${settingKeys}.
 İzin adları: ${[...ALLOWED_PERMS].join(", ")}.
@@ -768,6 +768,7 @@ async function executeActions(guild, botRole, actions) {
           resolvedRoles.push({
             roleId: role.id,
             label: typeof r === "object" && r?.label ? String(r.label).slice(0, 80) : role.name,
+            emoji: typeof r === "object" && r?.emoji ? String(r.emoji).trim() : undefined,
           });
         }
         if (!resolvedRoles.length) throw new Error("Geçerli ve güvenli rol bulunamadı");
