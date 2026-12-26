@@ -234,7 +234,7 @@ function applyBotSetting(guild, refs, key, value) {
   return `[OK] ${meta.label}: \`${str}\``;
 }
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_ACTIONS = 20;
 const MAX_HISTORY_TURNS = 12; // son 6 kullanıcı + 6 asistan mesajı
 const HISTORY_TTL_MS = 15 * 60 * 1000;
@@ -510,14 +510,15 @@ Kesin Kurallar:
       temperature: 0.3,
       maxOutputTokens: 2048,
       responseMimeType: "application/json",
-      thinkingConfig: { thinkingLevel: "LOW" },
     },
   };
 
   let data;
+  const reqStart = Date.now();
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       ({ data } = await axios.post(url, payload, { timeout: 20000 }));
+      console.log(`[ai-yonet] model=${model} ms=${Date.now() - reqStart} status=ok`);
       break;
     } catch (err) {
       const status = err?.response?.status;
@@ -525,6 +526,7 @@ Kesin Kurallar:
         await new Promise((r) => setTimeout(r, 1200));
         continue;
       }
+      console.warn(`[ai-yonet] model=${model} ms=${Date.now() - reqStart} status=${status || err.code || "err"}`);
       throw err;
     }
   }
