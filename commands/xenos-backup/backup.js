@@ -526,8 +526,9 @@ async function runLoad(client, interaction) {
 
     const createdRolesByName = {};
     const createdRolesById = {};
+    // Discord yeni rolleri position 1'e ekleyip öncekileri yukarı iter; yüksekten düşüğe oluşturmak hiyerarşiyi korur
     const roleList = Array.isArray(backupData.roles)
-      ? backupData.roles.filter((r) => r && r.name).sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+      ? backupData.roles.filter((r) => r && r.name).sort((a, b) => (b.position ?? 0) - (a.position ?? 0))
       : [];
 
     for (const roleData of roleList) {
