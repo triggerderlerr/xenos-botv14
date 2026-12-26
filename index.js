@@ -138,6 +138,9 @@ const loadEvents = () => {
   const freeGames = require('./utils/helpers/freeGames');
   client.once('ready', () => freeGames.startFreeGamesScheduler(client));
 
+  // Butonlu kurulum paneli (/kurulum)
+  require('./utils/helpers/settingsPanel').registerSettingsPanelHandler(client);
+
   console.log(`[EVENTS] ${coreCount} core, ${logCount} log eventi ve alt sistemler yüklendi (${Date.now() - startedAt}ms)`);
 };
 
