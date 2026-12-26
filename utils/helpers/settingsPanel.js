@@ -293,7 +293,7 @@ function renderPanel(guild, panel) {
     const embed = new EmbedBuilder()
       .setColor("#10B981")
       .setTitle(`${guild.name} - Ücretsiz Oyun ve İndirim`)
-      .setDescription("Epic Games, Steam, GOG ücretsiz oyunları ve Steam indirimleri aynı kanal ve rolü kullanır.")
+      .setDescription("Epic Games, Steam, GOG, Xbox Game Pass ve indirim bildirimleri aynı kanal ve rolü kullanır.")
       .addFields(
         { name: "Durum", value: fmtState(fgCfg.enabled), inline: true },
         { name: "Bildirim Kanalı", value: fmtChannel(guild, fgCfg.channelId), inline: true },
@@ -301,6 +301,7 @@ function renderPanel(guild, panel) {
         { name: "Epic Games", value: fmtState(fgCfg.epic), inline: true },
         { name: "Steam Ücretsiz", value: fmtState(fgCfg.steamFree), inline: true },
         { name: "GOG.com", value: fmtState(fgCfg.gog), inline: true },
+        { name: "Game Pass", value: fmtState(fgCfg.gamepass), inline: true },
         { name: "İndirim", value: fmtState(fgCfg.steamDeals), inline: true }
       );
 
@@ -310,7 +311,7 @@ function renderPanel(guild, panel) {
         toggleBtn("epic", "Epic", fgCfg.epic),
         toggleBtn("steamfree", "Steam", fgCfg.steamFree),
         toggleBtn("gog", "GOG", fgCfg.gog),
-        toggleBtn("steamdeals", "İndirim", fgCfg.steamDeals)
+        toggleBtn("gamepass", "Game Pass", fgCfg.gamepass)
       ),
       new ActionRowBuilder().addComponents(
         new ChannelSelectMenuBuilder()
@@ -324,6 +325,7 @@ function renderPanel(guild, panel) {
           .setPlaceholder("Bildirim rolünü seç")
       ),
       new ActionRowBuilder().addComponents(
+        toggleBtn("steamdeals", "İndirim", fgCfg.steamDeals),
         new ButtonBuilder()
           .setCustomId("cfgp_btn_freecheck_free")
           .setLabel("Kontrol Et")
@@ -523,6 +525,12 @@ function registerSettingsPanelHandler(client) {
         if (name === "gog") {
           const cur = freeGames.getConfig(guildId);
           freeGames.saveConfig(guildId, { ...cur, gog: !cur.gog });
+          return interaction.update(renderPanel(guild, "ucretsiz"));
+        }
+
+        if (name === "gamepass") {
+          const cur = freeGames.getConfig(guildId);
+          freeGames.saveConfig(guildId, { ...cur, gamepass: !cur.gamepass });
           return interaction.update(renderPanel(guild, "ucretsiz"));
         }
 
@@ -738,18 +746,19 @@ function registerSettingsPanelHandler(client) {
       if (interaction.isButton() && id === "cfgp_btn_freeshow") {
         await interaction.deferReply({ ephemeral: true });
         const cur = freeGames.getConfig(guildId);
-        const [epicData, steamFree, gogFree, deals] = await Promise.all([
+        const [epicData, steamFree, gogFree, gamepass, deals] = await Promise.all([
           cur.epic ? freeGames.fetchEpicFreeGames() : Promise.resolve({ current: [], upcoming: [] }),
           cur.steamFree ? freeGames.fetchSteamFreeGiveaways() : Promise.resolve([]),
           cur.gog ? freeGames.fetchGogFreeGiveaways() : Promise.resolve([]),
+          cur.gamepass ? freeGames.fetchXboxGamePassRecent() : Promise.resolve([]),
           cur.steamDeals ? freeGames.fetchSteamSpecials(100) : Promise.resolve([]),
         ]);
         const items = [
           ...epicData.current.slice(0, 2),
-          ...gogFree.slice(0, 2),
+          ...gogFree.slice(0, 1),
           ...steamFree.slice(0, 1),
-          ...epicData.upcoming.slice(0, 1),
-          ...deals.slice(0, 2),
+          ...gamepass.slice(0, 1),
+          ...deals.slice(0, 1),
         ].slice(0, 5);
         if (!items.length) {
           return interaction.editReply({ content: "Şu an aktif ücretsiz oyun veya uygun indirim bulunamadı." });
