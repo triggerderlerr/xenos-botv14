@@ -1,5 +1,6 @@
 const { EmbedBuilder, PermissionsBitField } = require("discord.js");
 const freeGames = require("../../utils/helpers/freeGames");
+const settingsPanel = require("../../utils/helpers/settingsPanel");
 
 module.exports = {
   name: "ucretsiz-oyun",
@@ -114,6 +115,23 @@ module.exports = {
       description: "Mevcut takip ayarlarını gösterir.",
       type: 1,
     },
+    {
+      name: "kurulum",
+      description: "Ücretsiz oyun ve indirim ayarlarını butonlu panelle açar.",
+      type: 1,
+      options: [
+        {
+          name: "kategori",
+          description: "Açılacak başlangıç bölümü",
+          type: 3,
+          required: false,
+          choices: [
+            { name: "Ücretsiz Oyunlar", value: "oyunlar_free" },
+            { name: "İndirimler", value: "oyunlar_deals" },
+          ],
+        },
+      ],
+    },
   ],
 
   run: async (client, interaction) => {
@@ -183,6 +201,14 @@ module.exports = {
     ) {
       return interaction.reply({
         content: "Bu ayar için Sunucuyu Yönet yetkisi gerekiyor.",
+        ephemeral: true,
+      });
+    }
+
+    if (sub === "kurulum") {
+      const tab = interaction.options.getString("kategori") || "oyunlar_free";
+      return interaction.reply({
+        ...settingsPanel.renderPanel(interaction.guild, tab),
         ephemeral: true,
       });
     }
