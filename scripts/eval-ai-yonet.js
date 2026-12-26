@@ -10,7 +10,19 @@
  */
 const assert = require("assert");
 const aiYonet = require("../commands/xenos-developer/ai-yonet");
-const { askGemini, buildReplyEmbed, stripSnowflake, describeAction, buildChannelTree, formatPlanHistory, executeActions } = aiYonet._internal;
+const {
+  askGemini,
+  buildReplyEmbed,
+  stripSnowflake,
+  describeAction,
+  buildChannelTree,
+  formatPlanHistory,
+  executeActions,
+  sanitizeEntityName,
+  isExitCommand,
+  isCancelWord,
+  formatActionError,
+} = aiYonet._internal;
 
 const ACTIVE_CHANNEL = { id: "100000000000000001", name: "bot-command" };
 const FREE_GAMES_CH = { id: "100000000000000002", name: "free-games" };
@@ -97,6 +109,16 @@ function runOfflineChecks() {
   assert.ok(posDesc.includes("Products"), `Expected category name in posDesc, got: ${posDesc}`);
   assert.ok(posDesc.includes("sıra: 0 (en üst)"), `Expected position label in posDesc, got: ${posDesc}`);
 
+  assert.strictEqual(sanitizeEntityName("<a:xn_arrow:1540029779414093864> Information"), "Information");
+  assert.strictEqual(sanitizeEntityName("▪️ | Information"), "▪️ | Information");
+
+  for (const w of ["Bitir", "bitir", "BİTİR", "Çık", "ÇIK", "Kapat", "bitir."]) {
+    assert.strictEqual(isExitCommand(w), true, `Expected isExitCommand("${w}") to be true`);
+  }
+  assert.strictEqual(isExitCommand("kategori emojileri ▪️ olsun"), false, "Expected normal message not to be exit command");
+  assert.strictEqual(isCancelWord("İptal"), true, "Expected isCancelWord('İptal') to be true");
+  assert.ok(formatActionError({ name: "RateLimitError[/channels/:id]", timeToReset: 420000 }).includes("10 dakikada en fazla 2 kez"));
+
   console.log("[OFFLINE] All checks passed.");
 }
 
@@ -107,12 +129,25 @@ async function runAsyncOfflineChecks() {
     type: 0,
     parentId: "100000000000000099",
     editCalls: 0,
+    lastEditPatch: null,
     posCalls: [],
-    async edit() {
+    async edit(patch) {
       this.editCalls++;
+      this.lastEditPatch = patch;
     },
     async setPosition(p) {
       this.posCalls.push(p);
+    },
+  };
+  const rateLimitedCh = {
+    id: "100000000000000005",
+    name: "<a:xn_arrow:1540029779414093864> Info",
+    type: 4,
+    async edit() {
+      const e = new Error();
+      e.name = "RateLimitError[/channels/:id]";
+      e.timeToReset = 420000;
+      throw e;
     },
   };
   const fakeGuild = {
@@ -120,6 +155,7 @@ async function runAsyncOfflineChecks() {
     channels: {
       cache: new Map([
         [PRODUCT_CH.id, fakeCh],
+        ["100000000000000005", rateLimitedCh],
         ["100000000000000099", { id: "100000000000000099", name: "Products", type: 4 }],
       ]),
     },
@@ -136,6 +172,19 @@ async function runAsyncOfflineChecks() {
   assert.strictEqual(res2.ok, 1, `Expected ok=1 for name+position edit, got: ${JSON.stringify(res2)}`);
   assert.strictEqual(fakeCh.editCalls, 1, "Name+position edit must call ch.edit once");
   assert.deepStrictEqual(fakeCh.posCalls, [0, 0], "Expected setPosition(0) after ch.edit");
+
+  const res3 = await executeActions(fakeGuild, botRole, [{ type: "edit_channel", channelId: PRODUCT_CH.id, name: "📌 | info" }], ACTIVE_CHANNEL);
+  assert.strictEqual(res3.ok, 1, `Expected ok=1 for unchanged name edit, got: ${JSON.stringify(res3)}`);
+  assert.strictEqual(fakeCh.editCalls, 1, "Unchanged name edit must not call ch.edit");
+
+  const res4 = await executeActions(fakeGuild, botRole, [{ type: "edit_channel", channelId: PRODUCT_CH.id, name: "<a:xn_arrow:1540029779414093864> ▪️ | info" }], ACTIVE_CHANNEL);
+  assert.strictEqual(res4.ok, 1, `Expected ok=1 for sanitized name edit, got: ${JSON.stringify(res4)}`);
+  assert.strictEqual(fakeCh.editCalls, 2, "Expected ch.edit to be called with sanitized name");
+  assert.deepStrictEqual(fakeCh.lastEditPatch, { name: "▪️ | info" }, "Custom emoji tag must be stripped before ch.edit");
+
+  const res5 = await executeActions(fakeGuild, botRole, [{ type: "edit_channel", channelId: "100000000000000005", name: "▪️ | Info" }], ACTIVE_CHANNEL);
+  assert.strictEqual(res5.fail, 1, `Expected fail=1 for rate-limited edit, got: ${JSON.stringify(res5)}`);
+  assert.ok(res5.results[0].includes("10 dakikada en fazla 2 kez"), `Expected 10-minute cooldown hint, got: ${res5.results[0]}`);
 }
 
 const LIVE_CASES = [
